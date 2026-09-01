@@ -36,6 +36,11 @@ export const LoadingSteps = ({ currentStep }) => {
             >
               {step.label}
               {active && <span className="animate-pulse">…</span>}
+              {active && step.key === "transcript" && (
+                <span className="block text-xs font-normal text-gray-500 mt-0.5">
+                  Altyazı yoksa ses indirilip Whisper ile çözümlenir — birkaç dakika sürebilir
+                </span>
+              )}
             </span>
           </div>
         );

@@ -9,6 +9,9 @@ import json
 import logging
 import asyncio
 import httpx
+import tempfile
+import shutil
+import subprocess
 from pathlib import Path
 from pydantic import BaseModel
 from typing import List, Optional
@@ -18,7 +21,7 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 from emergentintegrations.llm.chat import LlmChat, UserMessage
-from emergentintegrations.llm.openai import OpenAITextToSpeech
+from emergentintegrations.llm.openai import OpenAITextToSpeech, OpenAISpeechToText
 from youtube_transcript_api import YouTubeTranscriptApi
 
 mongo_url = os.environ['MONGO_URL']
@@ -97,6 +100,60 @@ def fetch_transcript_sync(video_id: str):
     return [{"text": s.text, "start": s.start} for s in fetched]
 
 
+MAX_WHISPER_DURATION = 100 * 60  # ~25MB at 32kbps mono
+
+
+def download_audio_sync(video_id: str, tmpdir: str) -> str:
+    url = f"https://www.youtube.com/watch?v={video_id}"
+    probe = subprocess.run(
+        ["yt-dlp", "--print", "duration", "--skip-download", "--no-warnings", url],
+        capture_output=True, text=True, timeout=60,
+    )
+    try:
+        duration = float(probe.stdout.strip().splitlines()[-1])
+    except Exception:
+        duration = 0
+    if duration > MAX_WHISPER_DURATION:
+        raise ValueError("too_long")
+
+    out_path = os.path.join(tmpdir, f"{video_id}.mp3")
+    cmd = ["yt-dlp", "-f", "bestaudio/best", "-x", "--audio-format", "mp3",
+           "--postprocessor-args", "ffmpeg:-ac 1 -b:a 32k",
+           "--no-warnings", "-o", os.path.join(tmpdir, f"{video_id}.%(ext)s")]
+    proxy = os.environ.get("YTDLP_PROXY")
+    if proxy:
+        cmd += ["--proxy", proxy]
+    result = subprocess.run(cmd + [url], capture_output=True, text=True, timeout=600)
+    if result.returncode != 0 or not os.path.exists(out_path):
+        raise RuntimeError(f"yt-dlp failed: {result.stderr[-500:]}")
+    if os.path.getsize(out_path) > 25 * 1024 * 1024:
+        raise ValueError("too_long")
+    return out_path
+
+
+async def whisper_transcribe(video_id: str) -> list:
+    tmpdir = tempfile.mkdtemp()
+    try:
+        audio_path = await asyncio.to_thread(download_audio_sync, video_id, tmpdir)
+        stt = OpenAISpeechToText(api_key=EMERGENT_LLM_KEY)
+        with open(audio_path, "rb") as f:
+            resp = await stt.transcribe(
+                file=f, model="whisper-1",
+                response_format="verbose_json",
+                timestamp_granularities=["segment"],
+            )
+        segments = getattr(resp, "segments", None) or []
+        entries = []
+        for s in segments:
+            text = s.get("text") if isinstance(s, dict) else getattr(s, "text", "")
+            start = s.get("start") if isinstance(s, dict) else getattr(s, "start", 0)
+            if text and text.strip():
+                entries.append({"text": text.strip(), "start": float(start or 0)})
+        return entries
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+
 def format_transcript(entries: list) -> str:
     lines = []
     for e in entries:
@@ -151,14 +208,22 @@ async def prepare_video(req: SummarizeRequest):
         }
 
     meta = await fetch_video_meta(video_id)
+    source = "captions"
     try:
         entries = await asyncio.to_thread(fetch_transcript_sync, video_id)
     except Exception as e:
-        logger.error(f"transcript fetch failed for {video_id}: {e}")
-        raise HTTPException(status_code=422, detail="Bu video için altyazı/transkript bulunamadı. Altyazısı olan bir video deneyin.")
+        logger.warning(f"caption fetch failed for {video_id}, trying whisper fallback: {e}")
+        source = "whisper"
+        try:
+            entries = await whisper_transcribe(video_id)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Bu videonun altyazısı yok ve sesi Whisper için çok uzun (100 dakika sınırı).")
+        except Exception as e2:
+            logger.error(f"whisper fallback failed for {video_id}: {e2}")
+            raise HTTPException(status_code=422, detail="Bu videonun altyazısı yok. Sesli çözümleme (Whisper) şu an sunucu kısıtı nedeniyle tamamlanamadı — altyazısı olan bir video deneyin.")
 
     if not entries:
-        raise HTTPException(status_code=422, detail="Bu video için altyazı/transkript bulunamadı.")
+        raise HTTPException(status_code=422, detail="Bu video için transkript üretilemedi.")
 
     await db.videos.update_one(
         {"video_id": video_id},
@@ -168,6 +233,7 @@ async def prepare_video(req: SummarizeRequest):
             "channel": meta["channel"],
             "thumbnail": meta["thumbnail"],
             "transcript": entries,
+            "transcript_source": source,
             "created_at": datetime.now(timezone.utc).isoformat(),
         }},
         upsert=True,

@@ -22,10 +22,11 @@ Kullanıcı araba kullanırken YouTube içeriği tüketiyor; uzun videolarda ara
 - Uçtan uca akış: link → transkript → Türkçe özet + bölümler → mp3 → oynatıcı ✅
 - Cache (transkript, özet, ses) video_id bazlı ✅
 - Türkçe hata mesajları (geçersiz link 400, altyazısız video 422) ✅
+- Whisper fallback kodu (yt-dlp + ffmpeg + whisper-1, verbose_json segment timestamp'leri) ✅ — ANCAK YouTube datacenter IP'den medya indirmeyi engelliyor (403 / bot doğrulaması; PO-token bgutil denenip başarısız oldu). Kullanıcı kararı: böyle kalsın. `YTDLP_PROXY` env değişkeni backend/.env'e eklenirse (residential proxy) fallback otomatik devreye girer. Altyazısız videoda net Türkçe 422 mesajı dönüyor.
 - Test: 12/12 backend pytest, frontend tüm akışlar geçti (iteration_1.json)
 
 ## Backlog
-- P1: Whisper fallback (yt-dlp + whisper) altyazısız videolar için
+- P1: Whisper fallback'i aktifleştirme — residential proxy (YTDLP_PROXY) veya kullanıcı cookies.txt gerektiriyor
 - P1: Geçmiş/History ekranı (daha önce özetlenen videolar)
 - P2: PWA + Web Share Target ("Share to" hedefi olarak kayıt)
 - P2: Rate limiting / abuse koruması
