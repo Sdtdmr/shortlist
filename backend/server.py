@@ -1,0 +1,271 @@
+from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi.responses import Response
+from dotenv import load_dotenv
+from starlette.middleware.cors import CORSMiddleware
+from motor.motor_asyncio import AsyncIOMotorClient
+import os
+import re
+import json
+import logging
+import asyncio
+import httpx
+from pathlib import Path
+from pydantic import BaseModel
+from typing import List, Optional
+from datetime import datetime, timezone
+
+ROOT_DIR = Path(__file__).parent
+load_dotenv(ROOT_DIR / '.env')
+
+from emergentintegrations.llm.chat import LlmChat, UserMessage
+from emergentintegrations.llm.openai import OpenAITextToSpeech
+from youtube_transcript_api import YouTubeTranscriptApi
+
+mongo_url = os.environ['MONGO_URL']
+client = AsyncIOMotorClient(mongo_url)
+db = client[os.environ['DB_NAME']]
+
+app = FastAPI()
+api_router = APIRouter(prefix="/api")
+
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+EMERGENT_LLM_KEY = os.environ['EMERGENT_LLM_KEY']
+
+SYSTEM_PROMPT = """Sen, uzun bir YouTube videosunu arabada dinleyen birine sesli olarak özetleyen bir asistansın. Kullanıcı ekrana bakamıyor, elleri direksiyonda.
+
+GÖREV 1 - ANA ÖZET:
+- Sonucu EN BAŞTA ver. Video hangi soruya hangi cevabı veriyor, bunu ilk cümlede söyle. Kullanıcı videoyu izlemeden "aradığı bilgiyi" ilk 10 saniyede duymalı.
+- Kronolojik anlatma, videocunun konuşma sırasını değil ÖNEM sırasını takip et.
+- Liste, madde işareti, başlık KULLANMA. Doğal, konuşma dilinde akıcı bir paragraf yaz.
+- 150-180 kelimeyi geçme.
+- Video girişte konudan sapıyorsa (tarihçe, reklam, uzun prolog) bunları özetleme, atla.
+- Belirsiz veya videoda net söylenmeyen hiçbir şeyi uydurma.
+- Özet, videonun dili ne olursa olsun HER ZAMAN Türkçe olmalı.
+
+GÖREV 2 - BÖLÜMLER:
+- Transkriptteki zaman damgalarını kullanarak konu bazlı 4-8 bölüm çıkar.
+- Her bölüm: kısa başlık (spoiler verilebilir, sonucu başlıkta söyle — "gizem" yaratma), 1 cümlelik açıklama, start_seconds.
+- Bölüm başlıkları ve açıklamaları da Türkçe olmalı.
+- Önemsiz/alakasız bölümleri de dahil et ama başlıkta belli et ("Giriş ve kanal tanıtımı" gibi) ki kullanıcı atlayabileceğini anlasın.
+
+SADECE şu JSON formatında cevap ver, başka hiçbir şey yazma:
+{"summary": "...", "chapters": [{"title":"...", "start_seconds": 0, "description":"..."}]}"""
+
+
+class SummarizeRequest(BaseModel):
+    url: str
+
+
+class Chapter(BaseModel):
+    title: str
+    start_seconds: int
+    description: str
+
+
+def extract_video_id(url: str) -> Optional[str]:
+    patterns = [
+        r'(?:youtube\.com/watch\?.*v=)([A-Za-z0-9_-]{11})',
+        r'(?:youtu\.be/)([A-Za-z0-9_-]{11})',
+        r'(?:youtube\.com/shorts/)([A-Za-z0-9_-]{11})',
+        r'(?:youtube\.com/embed/)([A-Za-z0-9_-]{11})',
+        r'(?:youtube\.com/live/)([A-Za-z0-9_-]{11})',
+    ]
+    for p in patterns:
+        m = re.search(p, url)
+        if m:
+            return m.group(1)
+    if re.fullmatch(r'[A-Za-z0-9_-]{11}', url.strip()):
+        return url.strip()
+    return None
+
+
+def fetch_transcript_sync(video_id: str):
+    ytt = YouTubeTranscriptApi()
+    try:
+        fetched = ytt.fetch(video_id, languages=['tr', 'en'])
+    except Exception:
+        transcript_list = ytt.list(video_id)
+        first = None
+        for t in transcript_list:
+            first = t
+            break
+        if first is None:
+            raise
+        fetched = first.fetch()
+    return [{"text": s.text, "start": s.start} for s in fetched]
+
+
+def format_transcript(entries: list) -> str:
+    lines = []
+    for e in entries:
+        start = int(e["start"])
+        lines.append(f"[{start//60:02d}:{start%60:02d}] {e['text']}")
+    text = "\n".join(lines)
+    return text[:120000]
+
+
+def clean_for_tts(text: str) -> str:
+    import emoji as emoji_lib
+    text = emoji_lib.replace_emoji(text, replace="")
+    text = re.sub(r"https?://\S+", "", text)
+    text = re.sub(r"[*_#>~|]", "", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+async def fetch_video_meta(video_id: str) -> dict:
+    meta = {"title": f"YouTube Video ({video_id})", "channel": "", "thumbnail": f"https://img.youtube.com/vi/{video_id}/hqdefault.jpg"}
+    try:
+        async with httpx.AsyncClient(timeout=10) as hc:
+            r = await hc.get("https://www.youtube.com/oembed", params={"url": f"https://www.youtube.com/watch?v={video_id}", "format": "json"})
+            if r.status_code == 200:
+                data = r.json()
+                meta["title"] = data.get("title", meta["title"])
+                meta["channel"] = data.get("author_name", "")
+    except Exception as e:
+        logger.warning(f"oembed failed for {video_id}: {e}")
+    return meta
+
+
+@api_router.get("/")
+async def root():
+    return {"message": "Öze API çalışıyor"}
+
+
+@api_router.post("/videos")
+async def prepare_video(req: SummarizeRequest):
+    video_id = extract_video_id(req.url)
+    if not video_id:
+        raise HTTPException(status_code=400, detail="Geçersiz YouTube linki. Lütfen geçerli bir link yapıştırın.")
+
+    doc = await db.videos.find_one({"video_id": video_id})
+    if doc and doc.get("transcript"):
+        return {
+            "video_id": video_id,
+            "title": doc["title"],
+            "channel": doc.get("channel", ""),
+            "thumbnail": doc["thumbnail"],
+            "has_summary": bool(doc.get("summary")),
+            "has_audio": bool(await db.audio.find_one({"video_id": video_id}, {"_id": 1})),
+        }
+
+    meta = await fetch_video_meta(video_id)
+    try:
+        entries = await asyncio.to_thread(fetch_transcript_sync, video_id)
+    except Exception as e:
+        logger.error(f"transcript fetch failed for {video_id}: {e}")
+        raise HTTPException(status_code=422, detail="Bu video için altyazı/transkript bulunamadı. Altyazısı olan bir video deneyin.")
+
+    if not entries:
+        raise HTTPException(status_code=422, detail="Bu video için altyazı/transkript bulunamadı.")
+
+    await db.videos.update_one(
+        {"video_id": video_id},
+        {"$set": {
+            "video_id": video_id,
+            "title": meta["title"],
+            "channel": meta["channel"],
+            "thumbnail": meta["thumbnail"],
+            "transcript": entries,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }},
+        upsert=True,
+    )
+    return {
+        "video_id": video_id,
+        "title": meta["title"],
+        "channel": meta["channel"],
+        "thumbnail": meta["thumbnail"],
+        "has_summary": False,
+        "has_audio": False,
+    }
+
+
+@api_router.post("/videos/{video_id}/summarize")
+async def summarize_video(video_id: str):
+    doc = await db.videos.find_one({"video_id": video_id})
+    if not doc or not doc.get("transcript"):
+        raise HTTPException(status_code=404, detail="Video bulunamadı. Önce linki gönderin.")
+
+    if doc.get("summary"):
+        return {"summary": doc["summary"], "chapters": doc["chapters"], "cached": True}
+
+    transcript_text = format_transcript(doc["transcript"])
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=f"oze-{video_id}",
+        system_message=SYSTEM_PROMPT,
+    ).with_model("anthropic", "claude-sonnet-4-6")
+
+    user_message = UserMessage(text=f"Video başlığı: {doc['title']}\n\nTranskript (zaman damgalı):\n{transcript_text}")
+    try:
+        response = await chat.send_message(user_message)
+    except Exception as e:
+        logger.error(f"LLM error for {video_id}: {e}")
+        raise HTTPException(status_code=502, detail="Özet oluşturulamadı, lütfen tekrar deneyin.")
+
+    raw = response.strip()
+    if raw.startswith("```"):
+        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw).strip()
+    try:
+        parsed = json.loads(raw)
+        summary = parsed["summary"]
+        chapters = [Chapter(**c).model_dump() for c in parsed.get("chapters", [])]
+    except Exception as e:
+        logger.error(f"JSON parse error for {video_id}: {e} raw={raw[:500]}")
+        raise HTTPException(status_code=502, detail="Özet formatı hatalı geldi, lütfen tekrar deneyin.")
+
+    await db.videos.update_one({"video_id": video_id}, {"$set": {"summary": summary, "chapters": chapters}})
+    return {"summary": summary, "chapters": chapters, "cached": False}
+
+
+@api_router.post("/videos/{video_id}/tts")
+async def generate_tts(video_id: str):
+    doc = await db.videos.find_one({"video_id": video_id})
+    if not doc or not doc.get("summary"):
+        raise HTTPException(status_code=404, detail="Önce özet oluşturulmalı.")
+
+    existing = await db.audio.find_one({"video_id": video_id}, {"_id": 1})
+    if existing:
+        return {"audio_url": f"/api/audio/{video_id}.mp3", "cached": True}
+
+    tts = OpenAITextToSpeech(api_key=EMERGENT_LLM_KEY)
+    text = clean_for_tts(doc["summary"])[:4096]
+    try:
+        audio_bytes = await tts.generate_speech(text=text, model="tts-1-hd", voice="coral", response_format="mp3")
+    except Exception as e:
+        logger.error(f"TTS error for {video_id}: {e}")
+        raise HTTPException(status_code=502, detail="Ses üretilemedi, lütfen tekrar deneyin.")
+
+    await db.audio.update_one(
+        {"video_id": video_id},
+        {"$set": {"video_id": video_id, "data": audio_bytes, "created_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True,
+    )
+    return {"audio_url": f"/api/audio/{video_id}.mp3", "cached": False}
+
+
+@api_router.get("/audio/{video_id}.mp3")
+async def get_audio(video_id: str):
+    doc = await db.audio.find_one({"video_id": video_id})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Ses dosyası bulunamadı.")
+    return Response(content=bytes(doc["data"]), media_type="audio/mpeg",
+                    headers={"Cache-Control": "public, max-age=31536000"})
+
+
+app.include_router(api_router)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_credentials=True,
+    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.on_event("shutdown")
+async def shutdown_db_client():
+    client.close()

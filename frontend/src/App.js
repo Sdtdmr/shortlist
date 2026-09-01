@@ -1,0 +1,164 @@
+import { useState } from "react";
+import "@/App.css";
+import axios from "axios";
+import { toast, Toaster } from "sonner";
+import { AudioLines, ClipboardPaste, RotateCcw, X, Zap } from "lucide-react";
+import { LoadingSteps } from "@/components/LoadingSteps";
+import { AudioPlayer } from "@/components/AudioPlayer";
+import { ChapterList } from "@/components/ChapterList";
+import { SummaryCard } from "@/components/SummaryCard";
+import { VideoHeader } from "@/components/VideoHeader";
+
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const API = `${BACKEND_URL}/api`;
+
+export default function App() {
+  const [url, setUrl] = useState("");
+  const [phase, setPhase] = useState("idle"); // idle | loading | result
+  const [step, setStep] = useState("transcript");
+  const [video, setVideo] = useState(null);
+  const [result, setResult] = useState(null);
+
+  const summarize = async (inputUrl) => {
+    const link = (inputUrl || url).trim();
+    if (!link) {
+      toast.error("Önce bir YouTube linki yapıştırın");
+      return;
+    }
+    setPhase("loading");
+    setStep("transcript");
+    try {
+      const { data: v } = await axios.post(`${API}/videos`, { url: link });
+      setVideo(v);
+      setStep("summary");
+      const { data: s } = await axios.post(`${API}/videos/${v.video_id}/summarize`);
+      setStep("audio");
+      const { data: a } = await axios.post(`${API}/videos/${v.video_id}/tts`);
+      setResult({ ...s, audioUrl: `${BACKEND_URL}${a.audio_url}` });
+      setPhase("result");
+    } catch (e) {
+      const msg = e.response?.data?.detail || "Bir şeyler ters gitti, lütfen tekrar deneyin.";
+      toast.error(msg);
+      setPhase("idle");
+    }
+  };
+
+  const pasteFromClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) setUrl(text);
+    } catch {
+      toast.error("Panoya erişilemedi — linki elle yapıştırın");
+    }
+  };
+
+  const reset = () => {
+    setPhase("idle");
+    setUrl("");
+    setVideo(null);
+    setResult(null);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0b0c10]">
+      <Toaster theme="dark" position="top-center" richColors />
+      <div className="max-w-md mx-auto min-h-screen px-4 py-6 flex flex-col gap-6">
+        <header className="flex items-center justify-between">
+          <div data-testid="header-logo" className="flex items-center gap-2.5">
+            <div className="h-10 w-10 rounded-xl bg-amber-500 flex items-center justify-center text-black">
+              <AudioLines size={22} strokeWidth={2.5} />
+            </div>
+            <span className="text-2xl font-extrabold tracking-tight font-heading">Öze</span>
+          </div>
+          <span
+            data-testid="driving-mode-badge"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold uppercase tracking-widest"
+          >
+            <Zap size={12} /> Sürüş Modu
+          </span>
+        </header>
+
+        {phase === "idle" && (
+          <div className="flex-1 flex flex-col justify-center gap-8 fade-up">
+            <div className="space-y-3">
+              <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight font-heading">
+                Videonun sonucunu <span className="text-amber-400">10 saniyede</span> duy.
+              </h1>
+              <p className="text-base text-gray-400 leading-relaxed">
+                YouTube linkini yapıştır — transkripti biz çekelim, sonucu en başta veren tek bir sesli özet dinle.
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              <div className="relative">
+                <input
+                  data-testid="youtube-url-input"
+                  type="url"
+                  inputMode="url"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && summarize()}
+                  placeholder="https://youtube.com/watch?v=..."
+                  className="w-full h-16 rounded-2xl bg-[#13151d] border border-[#2d3243] focus:border-amber-500 focus:outline-none px-5 pr-14 text-base text-gray-100 placeholder:text-gray-600 transition-colors"
+                />
+                {url ? (
+                  <button
+                    onClick={() => setUrl("")}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 h-10 w-10 rounded-xl flex items-center justify-center text-gray-500 active:bg-[#1c1f2b]"
+                    aria-label="Temizle"
+                  >
+                    <X size={20} />
+                  </button>
+                ) : (
+                  <button
+                    data-testid="paste-button"
+                    onClick={pasteFromClipboard}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 h-10 w-10 rounded-xl flex items-center justify-center text-amber-400 active:bg-[#1c1f2b]"
+                    aria-label="Yapıştır"
+                  >
+                    <ClipboardPaste size={20} />
+                  </button>
+                )}
+              </div>
+
+              <button
+                data-testid="submit-summarize-button"
+                onClick={() => summarize()}
+                className="w-full h-16 rounded-2xl bg-amber-500 hover:bg-amber-400 text-black text-lg font-extrabold flex items-center justify-center gap-3 active:scale-[0.98] transition-all glow-ring font-heading"
+              >
+                <AudioLines size={24} /> Özetle
+              </button>
+            </div>
+
+            <p className="text-xs text-gray-600 text-center leading-relaxed">
+              Altyazısı olan her YouTube videosuyla çalışır · Özet her zaman Türkçe
+            </p>
+          </div>
+        )}
+
+        {phase === "loading" && (
+          <div className="flex-1 flex flex-col justify-center gap-6">
+            {video && <VideoHeader video={video} />}
+            <LoadingSteps currentStep={step} />
+          </div>
+        )}
+
+        {phase === "result" && video && result && (
+          <div className="flex flex-col gap-5 pb-10">
+            <VideoHeader video={video} />
+            <AudioPlayer src={result.audioUrl} />
+            <SummaryCard summary={result.summary} />
+            <ChapterList chapters={result.chapters} videoId={video.video_id} />
+            <button
+              data-testid="new-summary-button"
+              onClick={reset}
+              className="w-full h-14 rounded-2xl border border-[#2d3243] text-gray-300 font-bold flex items-center justify-center gap-2 active:bg-[#1c1f2b] transition-colors"
+            >
+              <RotateCcw size={18} /> Yeni video özetle
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

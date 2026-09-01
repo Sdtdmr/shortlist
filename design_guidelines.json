@@ -1,0 +1,124 @@
+{
+  "project_name": "Öze — Sürüşte Video Özeti Uygulaması",
+  "app_type": "mobile_web_app",
+  "archetype": "THE PERFORMANCE PRO / AUTOMOTIVE DASHBOARD",
+  "emotional_tone": "Warm, focused, tactile, night-drive comfortable, high-safety legibility",
+  "theme": "dark",
+  "design_system": {
+    "colors": {
+      "background": {
+        "main": "#0B0C10",
+        "surface": "#13151D",
+        "surface_elevated": "#1C1F2B",
+        "surface_border": "#2D3243",
+        "overlay": "rgba(11, 12, 16, 0.85)"
+      },
+      "brand_accent": {
+        "primary": "#F59E0B",
+        "primary_hover": "#D97706",
+        "primary_light": "rgba(245, 158, 11, 0.15)",
+        "glow": "rgba(245, 158, 11, 0.35)",
+        "secondary_warm": "#FF9F1C",
+        "copper_dark": "#B45309"
+      },
+      "typography": {
+        "primary_text": "#F9FAFB",
+        "secondary_text": "#9CA3AF",
+        "muted_text": "#6B7280",
+        "accent_text": "#FBBF24"
+      },
+      "functional": {
+        "success": "#10B981",
+        "warning": "#F59E0B",
+        "error": "#EF4444",
+        "info": "#3B82F6",
+        "active_wave": "#F59E0B"
+      }
+    },
+    "typography": {
+      "font_family_heading": "Cabinet Grotesk, Outfit, sans-serif",
+      "font_family_body": "Inter, system-ui, sans-serif",
+      "font_family_mono": "JetBrains Mono, monospace",
+      "hierarchy": {
+        "hero_title": "text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight",
+        "section_title": "text-xl sm:text-2xl font-bold tracking-normal",
+        "card_header": "text-lg font-semibold tracking-normal",
+        "body_large": "text-base sm:text-lg leading-relaxed font-normal",
+        "body_standard": "text-sm sm:text-base leading-relaxed font-normal",
+        "label_caps": "text-xs font-bold uppercase tracking-widest text-amber-400"
+      }
+    },
+    "layout_and_spacing": {
+      "container": "max-w-md mx-auto min-h-screen px-4 py-6 flex flex-col justify-between pb-24 sm:pb-8",
+      "touch_targets": {
+        "primary_action": "h-16 w-full rounded-2xl text-lg font-bold flex items-center justify-center gap-3 touch-manipulation active:scale-[0.98] transition-all",
+        "play_pause_hero": "h-24 w-24 sm:h-28 sm:w-28 rounded-full shadow-[0_0_40px_rgba(245,158,11,0.3)] flex items-center justify-center text-black font-black active:scale-95 transition-all",
+        "pill_button": "h-12 px-5 rounded-full text-sm font-semibold flex items-center justify-center gap-2 border border-slate-700 active:bg-slate-800",
+        "chip_speed": "h-11 px-4 rounded-xl text-sm font-bold border transition-all"
+      },
+      "padding_strategy": "Generous touch padding, min p-4 for cards, p-6 for hero containers, gap-4 to gap-6 between drive interaction zones"
+    },
+    "micro_interactions": {
+      "waveform_bars": "16 to 24 animated visual equalizer bars using Framer Motion or CSS keyframe pulses that scale height based on audio play status",
+      "status_step_progress": "Smooth transition with glowing ring, checkmark animation on complete, pulsing amber dot on active step",
+      "chapter_click": "Haptic style subtle scale feedback, immediate jump with active timestamp highlight"
+    }
+  },
+  "key_components": [
+    {
+      "name": "Header / Brand Bar",
+      "description": "Top driving dashboard header with Öze logo, Turkish 'Sürüş Modu' indicator badge, and audio settings/history modal toggle.",
+      "data_testids": ["header-logo", "driving-mode-badge", "history-toggle-button"]
+    },
+    {
+      "name": "YouTube Link Input & Presets",
+      "description": "Large touch input field with YouTube URL detection, clear button, clipboard auto-paste helper, and quick demo preset cards for Turkish podcasts (e.g. Teknoloji, Ekonomi, Bilim).",
+      "data_testids": ["youtube-url-input", "paste-button", "submit-summarize-button", "demo-preset-1", "demo-preset-2"]
+    },
+    {
+      "name": "Step-by-Step Loading Tracker",
+      "description": "High-contrast status card for night drive showing active state: 1. Transkript çekiliyor -> 2. Claude özet oluşturuyor -> 3. Ses üretiliyor.",
+      "data_testids": ["loading-status-container", "loading-step-transcript", "loading-step-summary", "loading-step-audio"]
+    },
+    {
+      "name": "Now Playing Header & Video Thumbnail",
+      "description": "Top video banner showcasing YouTube thumbnail, title, channel name, duration, and direct link button to open YouTube.",
+      "data_testids": ["video-thumbnail-image", "video-title-heading", "open-youtube-link"]
+    },
+    {
+      "name": "Audio Player & Waveform Core",
+      "description": "Giant central driving control with huge Play/Pause button, dynamic glowing amber waveform visualizer, progress scrubber slider, duration display, and speed control pills (0.85x, 1x, 1.25x, 1.5x).",
+      "data_testids": ["audio-play-pause-button", "audio-waveform-visualizer", "audio-progress-slider", "audio-time-current", "audio-time-total", "speed-button-085", "speed-button-1", "speed-button-125", "speed-button-15"]
+    },
+    {
+      "name": "Summary Spoken Text Card",
+      "description": "Spoken-style conclusion-first Turkish summary display (150-180 words, no bullet points in audio text) with font size toggle for easy driving reading and copy button.",
+      "data_testids": ["summary-text-card", "copy-summary-button", "font-size-toggle"]
+    },
+    {
+      "name": "Clickable Chapter Timestamps",
+      "description": "List of 4-8 interactive chapter cards showing timestamp (e.g., '01:20'), chapter title, and seek trigger that plays summary/YouTube at that point.",
+      "data_testids": ["chapter-list-container", "chapter-item-0", "chapter-item-1", "chapter-item-timestamp-0"]
+    }
+  ],
+  "image_urls": {
+    "night_drive_bg": "https://images.unsplash.com/photo-1762539720707-f472fd57d3f2?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTN8MHwxfHNlYXJjaHw0fHxuaWdodCUyMGRyaXZlJTIwY2FyJTIwZGFzaGJvYXJkJTIwYWVzdGhldGljJTIwcm9hZHxlbnwwfHx8fDE3ODgyNzM1MjV8MA&ixlib=rb-4.1.0&q=85",
+    "city_night_drive": "https://images.unsplash.com/photo-1783767928709-5a2157d81911?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTN8MHwxfHNlYXJjaHwyfHxuaWdodCUyMGRyaXZlJTIwY2FyJTIwZGFzaGJvYXJkJTIwYWVzdGhldGljJTIwcm9hZHxlbnwwfHx8fDE3ODgyNzM1MjV8MA&ixlib=rb-4.1.0&q=85",
+    "sunset_highway": "https://images.unsplash.com/photo-1597398728962-6c016225eda1?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTN8MHwxfHNlYXJjaHszfHxuaWdodCUyMGRyaXZlJTIwY2FyJTIwZGFzaGJvYXJkJTIwYWVzdGhldGljJTIwcm9hZHxlbnwwfHx8fDE3ODgyNzM1MjV8MA&ixlib=rb-4.1.0&q=85"
+  },
+  "instructions_to_main_agent": [
+    "Ensure the design strictly reflects a dark theme with warm amber accent (#F59E0B) optimized for night driving eye comfort.",
+    "Make all touch targets ultra-accessible for single-handed mobile/in-car usage (buttons >= 56px height, giant Play/Pause button).",
+    "Include step-by-step loading state messages in Turkish: 'transkript çekiliyor', 'özet oluşturuluyor', 'ses üretiliyor'.",
+    "Implement real HTML5 Audio playback control with live audio duration, current time, playback speed switcher (0.85x, 1x, 1.25x, 1.5x), and animated sound waveform.",
+    "Ensure clickable chapters seek the audio player position and provide an option to open the YouTube video at that exact timestamp.",
+    "Attach data-testid attributes to all buttons, inputs, player controls, summary text cards, and chapter items according to the design specification.",
+    "Do not use generic blue gradients or light modes; maintain the automotive cockpit aesthetic with charcoal cards, subtle border highlights, and amber glows."
+  ],
+  "universal_guidelines": [
+    "Layered shadows and 1px border highlights for depth on dark background.",
+    "No transparent dropdown/modal backgrounds without heavy backdrop-blur (16px+).",
+    "Accessibility contrast: normal text must exceed 4.5:1 ratio over dark background.",
+    "Ensure error states and fallback audio handles gracefully if backend API response is simulated or live."
+  ]
+}
