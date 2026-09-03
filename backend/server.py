@@ -23,7 +23,7 @@ load_dotenv(ROOT_DIR / '.env')
 from emergentintegrations.llm.chat import LlmChat, UserMessage
 from emergentintegrations.llm.openai import OpenAITextToSpeech, OpenAISpeechToText
 from youtube_transcript_api import YouTubeTranscriptApi
-from youtube_transcript_api.proxies import WebshareProxyConfig
+from youtube_transcript_api.proxies import GenericProxyConfig
 
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
@@ -85,11 +85,19 @@ def extract_video_id(url: str) -> Optional[str]:
     return None
 
 
-def _proxy_config():
+def _proxy_url():
     u = os.environ.get("WEBSHARE_PROXY_USERNAME")
     p = os.environ.get("WEBSHARE_PROXY_PASSWORD")
     if u and p:
-        return WebshareProxyConfig(proxy_username=u, proxy_password=p)
+        endpoint = os.environ.get("WEBSHARE_PROXY_ENDPOINT", "p.webshare.io:80")
+        return f"http://{u}:{p}@{endpoint}"
+    return None
+
+
+def _proxy_config():
+    url = _proxy_url()
+    if url:
+        return GenericProxyConfig(http_url=url, https_url=url)
     return None
 
 
@@ -97,11 +105,7 @@ def _ytdlp_proxy_url():
     explicit = os.environ.get("YTDLP_PROXY")
     if explicit:
         return explicit
-    u = os.environ.get("WEBSHARE_PROXY_USERNAME")
-    p = os.environ.get("WEBSHARE_PROXY_PASSWORD")
-    if u and p:
-        return f"http://{u}-rotate:{p}@p.webshare.io:80"
-    return None
+    return _proxy_url()
 
 
 def fetch_transcript_sync(video_id: str):
