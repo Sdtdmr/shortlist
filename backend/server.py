@@ -23,6 +23,7 @@ load_dotenv(ROOT_DIR / '.env')
 from emergentintegrations.llm.chat import LlmChat, UserMessage
 from emergentintegrations.llm.openai import OpenAITextToSpeech, OpenAISpeechToText
 from youtube_transcript_api import YouTubeTranscriptApi
+from youtube_transcript_api.proxies import WebshareProxyConfig
 
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
@@ -84,8 +85,27 @@ def extract_video_id(url: str) -> Optional[str]:
     return None
 
 
+def _proxy_config():
+    u = os.environ.get("WEBSHARE_PROXY_USERNAME")
+    p = os.environ.get("WEBSHARE_PROXY_PASSWORD")
+    if u and p:
+        return WebshareProxyConfig(proxy_username=u, proxy_password=p)
+    return None
+
+
+def _ytdlp_proxy_url():
+    explicit = os.environ.get("YTDLP_PROXY")
+    if explicit:
+        return explicit
+    u = os.environ.get("WEBSHARE_PROXY_USERNAME")
+    p = os.environ.get("WEBSHARE_PROXY_PASSWORD")
+    if u and p:
+        return f"http://{u}-rotate:{p}@p.webshare.io:80"
+    return None
+
+
 def fetch_transcript_sync(video_id: str):
-    ytt = YouTubeTranscriptApi()
+    ytt = YouTubeTranscriptApi(proxy_config=_proxy_config())
     try:
         fetched = ytt.fetch(video_id, languages=['tr', 'en'])
     except Exception:
@@ -105,8 +125,12 @@ MAX_WHISPER_DURATION = 100 * 60  # ~25MB at 32kbps mono
 
 def download_audio_sync(video_id: str, tmpdir: str) -> str:
     url = f"https://www.youtube.com/watch?v={video_id}"
+    proxy = _ytdlp_proxy_url()
+    probe_cmd = ["yt-dlp", "--print", "duration", "--skip-download", "--no-warnings"]
+    if proxy:
+        probe_cmd += ["--proxy", proxy]
     probe = subprocess.run(
-        ["yt-dlp", "--print", "duration", "--skip-download", "--no-warnings", url],
+        probe_cmd + [url],
         capture_output=True, text=True, timeout=60,
     )
     try:
@@ -120,7 +144,6 @@ def download_audio_sync(video_id: str, tmpdir: str) -> str:
     cmd = ["yt-dlp", "-f", "bestaudio/best", "-x", "--audio-format", "mp3",
            "--postprocessor-args", "ffmpeg:-ac 1 -b:a 32k",
            "--no-warnings", "-o", os.path.join(tmpdir, f"{video_id}.%(ext)s")]
-    proxy = os.environ.get("YTDLP_PROXY")
     if proxy:
         cmd += ["--proxy", proxy]
     result = subprocess.run(cmd + [url], capture_output=True, text=True, timeout=600)

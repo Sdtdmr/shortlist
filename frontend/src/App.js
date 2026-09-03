@@ -2,12 +2,14 @@ import { useState } from "react";
 import "@/App.css";
 import axios from "axios";
 import { toast, Toaster } from "sonner";
-import { AudioLines, ClipboardPaste, RotateCcw, X, Zap } from "lucide-react";
+import { AudioLines, ClipboardPaste, Crosshair, RotateCcw, X } from "lucide-react";
 import { LoadingSteps } from "@/components/LoadingSteps";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { ChapterList } from "@/components/ChapterList";
 import { SummaryCard } from "@/components/SummaryCard";
 import { VideoHeader } from "@/components/VideoHeader";
+import { DrivingMode } from "@/components/DrivingMode";
+import { useAudioController } from "@/hooks/useAudioController";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -18,6 +20,8 @@ export default function App() {
   const [step, setStep] = useState("transcript");
   const [video, setVideo] = useState(null);
   const [result, setResult] = useState(null);
+  const [drivingMode, setDrivingMode] = useState(false);
+  const audio = useAudioController();
 
   const summarize = async (inputUrl) => {
     const link = (inputUrl || url).trim();
@@ -57,11 +61,20 @@ export default function App() {
     setUrl("");
     setVideo(null);
     setResult(null);
+    setDrivingMode(false);
   };
 
   return (
     <div className="min-h-screen bg-[#0b0c10]">
       <Toaster theme="dark" position="top-center" richColors />
+      <audio ref={audio.audioRef} src={result?.audioUrl} preload="metadata" />
+      <DrivingMode
+        open={drivingMode}
+        onClose={() => setDrivingMode(false)}
+        audio={audio}
+        title={video?.title}
+        hasAudio={phase === "result" && !!result}
+      />
       <div className="max-w-md mx-auto min-h-screen px-4 py-6 flex flex-col gap-6">
         <header className="flex items-center justify-between">
           <div data-testid="header-logo" className="flex items-center gap-2.5">
@@ -70,12 +83,13 @@ export default function App() {
             </div>
             <span className="text-2xl font-extrabold tracking-tight font-heading">Öze</span>
           </div>
-          <span
-            data-testid="driving-mode-badge"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold uppercase tracking-widest"
+          <button
+            data-testid="driving-mode-open-button"
+            onClick={() => setDrivingMode(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold uppercase tracking-widest active:scale-95 transition-transform"
           >
-            <Zap size={12} /> Sürüş Modu
-          </span>
+            <Crosshair size={12} /> Sürüş Modu
+          </button>
         </header>
 
         {phase === "idle" && (
@@ -146,7 +160,14 @@ export default function App() {
         {phase === "result" && video && result && (
           <div className="flex flex-col gap-5 pb-10">
             <VideoHeader video={video} />
-            <AudioPlayer src={result.audioUrl} />
+            <AudioPlayer audio={audio} />
+            <button
+              data-testid="enter-driving-mode-button"
+              onClick={() => setDrivingMode(true)}
+              className="w-full h-16 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-amber-300 text-base font-extrabold flex items-center justify-center gap-3 active:scale-[0.98] transition-all font-heading"
+            >
+              <Crosshair size={22} /> Sürüş Modu'na geç
+            </button>
             <SummaryCard summary={result.summary} />
             <ChapterList chapters={result.chapters} videoId={video.video_id} />
             <button

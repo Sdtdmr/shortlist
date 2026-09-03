@@ -22,12 +22,15 @@ Kullanıcı araba kullanırken YouTube içeriği tüketiyor; uzun videolarda ara
 - Uçtan uca akış: link → transkript → Türkçe özet + bölümler → mp3 → oynatıcı ✅
 - Cache (transkript, özet, ses) video_id bazlı ✅
 - Türkçe hata mesajları (geçersiz link 400, altyazısız video 422) ✅
-- Whisper fallback kodu (yt-dlp + ffmpeg + whisper-1, verbose_json segment timestamp'leri) ✅ — ANCAK YouTube datacenter IP'den medya indirmeyi engelliyor (403 / bot doğrulaması; PO-token bgutil denenip başarısız oldu). Kullanıcı kararı: böyle kalsın. `YTDLP_PROXY` env değişkeni backend/.env'e eklenirse (residential proxy) fallback otomatik devreye girer. Altyazısız videoda net Türkçe 422 mesajı dönüyor.
+- Whisper fallback kodu (yt-dlp + ffmpeg + whisper-1, verbose_json segment timestamp'leri) ✅
+- **Proxy entegrasyonu (backend)**: `WEBSHARE_PROXY_USERNAME`/`WEBSHARE_PROXY_PASSWORD` env → youtube-transcript-api WebshareProxyConfig + yt-dlp rotating endpoint. Kod hazır ve devrede. ⚠️ Kullanıcının mevcut Webshare paketi **datacenter** tipinde; YouTube bunu da engelliyor (RequestBlocked/IpBlocked). Kütüphane **Residential** tier şart koşuyor. Kalıcı çözüm: Webshare Residential paketi (aynı hesap yükseltilirse kod otomatik çalışır).
+- **Sürüş Modu ekranı (Aug/June 2026)**: Tam ekran koyu overlay (framer-motion spring), dev oynat/duraklat (176-224px), ±15sn atlama, ilerleme çubuğu + süre, hız seçici (0.85x-1.5x). Ses kontrolü `useAudioController` hook'u ile App seviyesinde paylaşımlı — normal oynatıcı ve sürüş modu senkron. Header'da ve sonuç ekranında giriş butonları. ✅ (screenshot ile doğrulandı)
 - Test: 12/12 backend pytest, frontend tüm akışlar geçti (iteration_1.json)
 
 ## Backlog
-- P1: Whisper fallback'i aktifleştirme — residential proxy (YTDLP_PROXY) veya kullanıcı cookies.txt gerektiriyor
+- P1: Whisper/transkript'i her IP'de çalışır kılmak — Webshare **Residential** paketi gerekiyor (mevcut datacenter proxy YouTube tarafından engelleniyor)
 - P1: Geçmiş/History ekranı (daha önce özetlenen videolar)
+- P2: Otomatik oynatma (özet üretilince ses kendiliğinden başlasın)
 - P2: PWA + Web Share Target ("Share to" hedefi olarak kayıt)
 - P2: Rate limiting / abuse koruması
 - P2: GridFS'e geçiş (çok uzun sesler için)

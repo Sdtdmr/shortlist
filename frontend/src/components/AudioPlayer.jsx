@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
 
 const SPEEDS = [
@@ -16,56 +15,11 @@ const fmt = (s) => {
   return `${m}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 };
 
-export const AudioPlayer = ({ src }) => {
-  const audioRef = useRef(null);
-  const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(1);
-  const [current, setCurrent] = useState(0);
-  const [duration, setDuration] = useState(0);
-
-  useEffect(() => {
-    const a = audioRef.current;
-    if (!a) return;
-    const onTime = () => setCurrent(a.currentTime);
-    const onMeta = () => setDuration(a.duration);
-    const onEnd = () => setPlaying(false);
-    a.addEventListener("timeupdate", onTime);
-    a.addEventListener("loadedmetadata", onMeta);
-    a.addEventListener("ended", onEnd);
-    return () => {
-      a.removeEventListener("timeupdate", onTime);
-      a.removeEventListener("loadedmetadata", onMeta);
-      a.removeEventListener("ended", onEnd);
-    };
-  }, [src]);
-
-  const toggle = () => {
-    const a = audioRef.current;
-    if (!a) return;
-    if (playing) {
-      a.pause();
-      setPlaying(false);
-    } else {
-      a.play();
-      setPlaying(true);
-    }
-  };
-
-  const changeSpeed = (v) => {
-    setSpeed(v);
-    if (audioRef.current) audioRef.current.playbackRate = v;
-  };
-
-  const seek = (e) => {
-    const t = Number(e.target.value);
-    if (audioRef.current) audioRef.current.currentTime = t;
-    setCurrent(t);
-  };
+export const AudioPlayer = ({ audio }) => {
+  const { playing, speed, current, duration, toggle, seek, changeSpeed } = audio;
 
   return (
     <div className="fade-up bg-[#13151d] border border-[#2d3243] rounded-3xl p-6 flex flex-col items-center gap-5">
-      <audio ref={audioRef} src={src} preload="metadata" />
-
       <div data-testid="audio-waveform-visualizer" className="flex items-end justify-center gap-1.5 h-14 w-full">
         {BAR_HEIGHTS.map((h, i) => (
           <div
@@ -94,7 +48,7 @@ export const AudioPlayer = ({ src }) => {
           max={duration || 0}
           step={0.1}
           value={current}
-          onChange={seek}
+          onChange={(e) => seek(Number(e.target.value))}
         />
         <div className="flex justify-between text-sm text-gray-400 font-mono">
           <span data-testid="audio-time-current">{fmt(current)}</span>
