@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi import FastAPI, APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -46,6 +46,7 @@ GÖREV 1 - ANA ÖZET:
 - 150-180 kelimeyi geçme.
 - Video girişte konudan sapıyorsa (tarihçe, reklam, uzun prolog) bunları özetleme, atla.
 - Belirsiz veya videoda net söylenmeyen hiçbir şeyi uydurma.
+- ÖZEL İSİMLERİ KORU: Kişi, ürün, marka, model adlarını ve sürüm/versiyon numaralarını (örn. "Fable 5.1", "GPT-4", "Sonnet 4") transkriptte GEÇTİĞİ GİBİ birebir yaz. Kendi bilginle tanıdık bir isimle DEĞİŞTİRME, karıştırma veya düzeltme. Transkriptte "Fable 5.1" diyorsa özet de "Fable 5.1" demeli.
 - Özet, videonun dili ne olursa olsun HER ZAMAN Türkçe olmalı.
 
 GÖREV 2 - BÖLÜMLER:
@@ -326,7 +327,7 @@ async def generate_tts(video_id: str):
     tts = OpenAITextToSpeech(api_key=EMERGENT_LLM_KEY)
     text = clean_for_tts(doc["summary"])[:4096]
     try:
-        audio_bytes = await tts.generate_speech(text=text, model="tts-1-hd", voice="coral", response_format="mp3")
+        audio_bytes = await tts.generate_speech(text=text, model="tts-1-hd", voice="nova", response_format="mp3")
     except Exception as e:
         logger.error(f"TTS error for {video_id}: {e}")
         raise HTTPException(status_code=502, detail="Ses üretilemedi, lütfen tekrar deneyin.")
@@ -339,13 +340,30 @@ async def generate_tts(video_id: str):
     return {"audio_url": f"/api/audio/{video_id}.mp3", "cached": False}
 
 
-@api_router.get("/audio/{video_id}.mp3")
-async def get_audio(video_id: str):
+@api_router.api_route("/audio/{video_id}.mp3", methods=["GET", "HEAD"])
+async def get_audio(video_id: str, request: Request):
     doc = await db.audio.find_one({"video_id": video_id})
     if not doc:
         raise HTTPException(status_code=404, detail="Ses dosyası bulunamadı.")
-    return Response(content=bytes(doc["data"]), media_type="audio/mpeg",
-                    headers={"Cache-Control": "public, max-age=31536000"})
+    data = bytes(doc["data"])
+    total = len(data)
+    base_headers = {"Accept-Ranges": "bytes", "Cache-Control": "public, max-age=31536000"}
+
+    range_header = request.headers.get("range")
+    if range_header:
+        m = re.match(r"bytes=(\d+)-(\d*)", range_header.strip())
+        if m:
+            start = int(m.group(1))
+            end = int(m.group(2)) if m.group(2) else total - 1
+            if start >= total:
+                return Response(status_code=416, headers={**base_headers, "Content-Range": f"bytes */{total}"})
+            end = min(end, total - 1)
+            chunk = data[start:end + 1]
+            headers = {**base_headers, "Content-Range": f"bytes {start}-{end}/{total}", "Content-Length": str(len(chunk))}
+            return Response(content=chunk, status_code=206, media_type="audio/mpeg", headers=headers)
+
+    headers = {**base_headers, "Content-Length": str(total)}
+    return Response(content=data, media_type="audio/mpeg", headers=headers)
 
 
 app.include_router(api_router)

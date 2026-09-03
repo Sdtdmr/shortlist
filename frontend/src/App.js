@@ -67,7 +67,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#0b0c10]">
       <Toaster theme="dark" position="top-center" richColors />
-      <audio ref={audio.audioRef} src={result?.audioUrl} preload="metadata" />
+      <audio ref={audio.audioRef} src={result?.audioUrl} preload="auto" />
       <DrivingMode
         open={drivingMode}
         onClose={() => setDrivingMode(false)}

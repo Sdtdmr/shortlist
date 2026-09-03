@@ -24,11 +24,15 @@ Kullanıcı araba kullanırken YouTube içeriği tüketiyor; uzun videolarda ara
 - Türkçe hata mesajları (geçersiz link 400, altyazısız video 422) ✅
 - Whisper fallback kodu (yt-dlp + ffmpeg + whisper-1, verbose_json segment timestamp'leri) ✅
 - **Proxy entegrasyonu (backend)**: `WEBSHARE_PROXY_USERNAME`/`WEBSHARE_PROXY_PASSWORD` env → youtube-transcript-api WebshareProxyConfig + yt-dlp rotating endpoint. Kod hazır ve devrede. ⚠️ Kullanıcının mevcut Webshare paketi **datacenter** tipinde; YouTube bunu da engelliyor (RequestBlocked/IpBlocked). Kütüphane **Residential** tier şart koşuyor. Kalıcı çözüm: Webshare Residential paketi (aynı hesap yükseltilirse kod otomatik çalışır).
-- **Sürüş Modu ekranı (Aug/June 2026)**: Tam ekran koyu overlay (framer-motion spring), dev oynat/duraklat (176-224px), ±15sn atlama, ilerleme çubuğu + süre, hız seçici (0.85x-1.5x). Ses kontrolü `useAudioController` hook'u ile App seviyesinde paylaşımlı — normal oynatıcı ve sürüş modu senkron. Header'da ve sonuç ekranında giriş butonları. ✅ (screenshot ile doğrulandı)
-- Test: 12/12 backend pytest, frontend tüm akışlar geçti (iteration_1.json)
+- **Sürüş Modu ekranı (June 2026)**: Tam ekran koyu overlay (framer-motion spring), dev oynat/duraklat, ±15sn atlama, ilerleme çubuğu + süre, hız seçici (0.85x-1.5x). Ses kontrolü `useAudioController` hook'u ile App seviyesinde paylaşımlı. ✅
+- **Residential proxy (June 2026)**: Webshare **Residential** (username `...residential-de-3`, endpoint `p.webshare.io:80`, `-rotate` EKSİZ) → `GenericProxyConfig`. Transkript + yt-dlp artık gerçek ev IP'sinden geçiyor, YouTube engeli aşıldı. Cache'te olmayan videolar baştan sona işleniyor. ✅ (.env: WEBSHARE_PROXY_USERNAME/PASSWORD/ENDPOINT)
+- **Ses endpoint Range desteği (June 2026)**: GET /api/audio/{id}.mp3 artık HTTP Range (206 Partial Content + Accept-Ranges/Content-Range) ve HEAD destekliyor. Bu, sürüş modunda ±15sn sarma butonlarının başa dönme hatasının KÖK NEDENİYDİ — düzeltildi. `<audio preload="auto">`. ✅ (testing agent iteration_3 ile doğrulandı)
+- **TTS sesi**: OpenAI `tts-1-hd` voice **nova** (önceki `coral` robotik bulundu). Emergent key ile çalışıyor. Not: Kullanıcı ileride daha doğal ses isterse Gemini TTS (Zephyr, ayrı GEMINI_API_KEY gerekir) veya ElevenLabs seçeneği var.
+- **Özet prompt'u**: Özel isim/ürün/model adı + sürüm numaralarının (örn. "Fable 5.1") transkriptteki gibi birebir korunması eklendi (Claude'un tanıdık isimle karıştırma/uydurma eğilimini engellemek için).
+- Test: 12/12 backend pytest; frontend akışları + sürüş modu sarma (iteration_3.json) geçti.
 
 ## Backlog
-- P1: Whisper/transkript'i her IP'de çalışır kılmak — Webshare **Residential** paketi gerekiyor (mevcut datacenter proxy YouTube tarafından engelleniyor)
+- P1: Daha doğal ses — Gemini TTS (Zephyr, GEMINI_API_KEY) veya ElevenLabs (kullanıcı henüz (c) OpenAI nova'yı seçti)
 - P1: Geçmiş/History ekranı (daha önce özetlenen videolar)
 - P2: Otomatik oynatma (özet üretilince ses kendiliğinden başlasın)
 - P2: PWA + Web Share Target ("Share to" hedefi olarak kayıt)

@@ -46,8 +46,11 @@ export const useAudioController = () => {
   const skip = (delta) => {
     const a = audioRef.current;
     if (!a) return;
-    const max = a.duration || 0;
-    a.currentTime = Math.max(0, Math.min(max, a.currentTime + delta));
+    let t = a.currentTime + delta;
+    if (t < 0) t = 0;
+    if (isFinite(a.duration) && a.duration > 0 && t > a.duration) t = a.duration;
+    a.currentTime = t;
+    setCurrent(t);
   };
 
   const changeSpeed = (v) => {
