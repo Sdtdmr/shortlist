@@ -119,13 +119,19 @@ export default function App() {
         title={video?.title}
         hasAudio={phase === "result" && !!result}
       />
-      <div className="max-w-md mx-auto min-h-screen px-4 py-6 flex flex-col gap-6">
+      <div
+        className="max-w-md mx-auto min-h-screen px-4 flex flex-col gap-6"
+        style={{
+          paddingTop: "max(1.5rem, env(safe-area-inset-top))",
+          paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))",
+        }}
+      >
         <header className="flex items-center justify-between">
           <div data-testid="header-logo" className="flex items-center gap-2.5">
-            <div className="h-10 w-10 rounded-xl bg-amber-500 flex items-center justify-center text-black">
-              <AudioLines size={22} strokeWidth={2.5} />
+            <div className="h-10 w-10 rounded-xl overflow-hidden bg-[#13151d] ring-1 ring-amber-500/30">
+              <img src="/logo192.png" alt="shortList" className="h-full w-full object-cover" />
             </div>
-            <span className="text-2xl font-extrabold tracking-tight font-heading">Öze</span>
+            <span className="text-2xl font-extrabold tracking-tight font-heading">shortList</span>
           </div>
           <button
             data-testid="driving-mode-open-button"

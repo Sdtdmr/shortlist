@@ -23,6 +23,10 @@ export const DrivingMode = ({ open, onClose, audio, title, hasAudio }) => {
           exit={{ opacity: 0, y: "100%" }}
           transition={{ type: "spring", damping: 26, stiffness: 210 }}
           className="fixed inset-0 z-50 bg-[#08090c] text-white flex flex-col p-6 sm:p-10 overflow-hidden"
+          style={{
+            paddingTop: "max(1.5rem, env(safe-area-inset-top))",
+            paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))",
+          }}
         >
           <div className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 h-96 w-96 rounded-full bg-amber-500/10 blur-3xl" />
 

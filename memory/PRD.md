@@ -1,4 +1,4 @@
-# Öze — Sürüşte Video Özeti Uygulaması
+# shortList — Sürüşte Video Özeti Uygulaması (eski adı: Öze)
 
 ## Problem Statement (Original)
 Kullanıcı araba kullanırken YouTube içeriği tüketiyor; uzun videolarda aradığı bilgi içeriye gömülü. Uygulama: YouTube linki yapıştırılır, backend transkripti otomatik çeker, Claude ile "sonucu en başta veren" 150-180 kelimelik TEK Türkçe sesli özet + zaman damgalı tıklanabilir bölümler üretilir, doğal TTS ile seslendirilir. CORS proxy YASAK (gerçek backend), Web Speech API YASAK (gerçek TTS).
@@ -32,6 +32,7 @@ Kullanıcı araba kullanırken YouTube içeriği tüketiyor; uzun videolarda ara
 - **TTS sesi (June 2026)**: OpenAI'dan **Google Gemini TTS'e** geçildi (gemini-2.5-flash-preview-tts, voice **Zephyr**) — çok daha doğal/insansı, robotik değil. PCM→mp3 ffmpeg ile. Prompt'ta Türkçe telaffuz + doğal ton talimatı (kullanıcının telaffuz uyarısı için). Süre ~30-40s/istek. GEMINI_API_KEY backend/.env. ✅
 - **Özet kalitesi (June 2026)**: SYSTEM_PROMPT yeniden yazıldı — önce ana tez/merkezi fikir, sonra en önemli 2-4 destekleyici nokta + somut örnek/rakam; yüzeysel/rastgele cümle seçimi yerine öz bilgi. 160-200 kelime. (Kullanıcı "çok basit kalıyor" geri bildirimi için.) ✅
 - **Geçmiş ekranı (June 2026)**: GET /api/history + GET /api/videos/{id}. İdle ekranda geçmiş listesi (thumbnail+başlık+kanal), dokununca kayıtlı özet+ses tek dokunuşla açılıyor. History.jsx. ✅ (testing agent iteration_4 %100)
+- **Rebrand + PWA (June 2026)**: Uygulama adı **shortList** oldu (header logo+isim, title, manifest, iOS meta). Özel logo (ses dalgası→liste, amber/dark) public/logo192-512, apple-touch-icon. manifest.json (standalone, portrait, theme #0B0C10). iOS için apple-mobile-web-app-capable + status-bar + safe-area (env inset) padding. iPhone Safari → "Ana Ekrana Ekle" ile tam ekran kurulabilir mobil app. Prodüksiyon build: /app/shortList-pwa-build.zip. ✅
 - Test: 13/13 backend pytest; frontend geçmiş + sürüş modu + ses akışları (iteration_3, iteration_4) geçti.
 
 ## Backlog
