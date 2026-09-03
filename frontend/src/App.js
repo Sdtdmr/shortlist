@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "@/App.css";
 import axios from "axios";
 import { toast, Toaster } from "sonner";
@@ -9,6 +9,7 @@ import { ChapterList } from "@/components/ChapterList";
 import { SummaryCard } from "@/components/SummaryCard";
 import { VideoHeader } from "@/components/VideoHeader";
 import { DrivingMode } from "@/components/DrivingMode";
+import { History } from "@/components/History";
 import { useAudioController } from "@/hooks/useAudioController";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -21,7 +22,48 @@ export default function App() {
   const [video, setVideo] = useState(null);
   const [result, setResult] = useState(null);
   const [drivingMode, setDrivingMode] = useState(false);
+  const [history, setHistory] = useState([]);
   const audio = useAudioController();
+
+  const loadHistory = async () => {
+    try {
+      const { data } = await axios.get(`${API}/history`);
+      setHistory(data);
+    } catch {
+      /* geçmiş yüklenemezse sessiz geç */
+    }
+  };
+
+  useEffect(() => {
+    loadHistory();
+  }, []);
+
+  const openFromHistory = async (videoId) => {
+    setPhase("loading");
+    setStep("audio");
+    try {
+      const { data } = await axios.get(`${API}/videos/${videoId}`);
+      setVideo({
+        video_id: data.video_id,
+        title: data.title,
+        channel: data.channel,
+        thumbnail: data.thumbnail,
+      });
+      let audioUrl = null;
+      if (data.has_audio) {
+        audioUrl = `${BACKEND_URL}/api/audio/${videoId}.mp3`;
+      } else {
+        const { data: a } = await axios.post(`${API}/videos/${videoId}/tts`);
+        audioUrl = `${BACKEND_URL}${a.audio_url}`;
+      }
+      setResult({ summary: data.summary, chapters: data.chapters, audioUrl });
+      setPhase("result");
+    } catch (e) {
+      const msg = e.response?.data?.detail || "Kayıtlı özet açılamadı.";
+      toast.error(msg);
+      setPhase("idle");
+    }
+  };
 
   const summarize = async (inputUrl) => {
     const link = (inputUrl || url).trim();
@@ -40,6 +82,7 @@ export default function App() {
       const { data: a } = await axios.post(`${API}/videos/${v.video_id}/tts`);
       setResult({ ...s, audioUrl: `${BACKEND_URL}${a.audio_url}` });
       setPhase("result");
+      loadHistory();
     } catch (e) {
       const msg = e.response?.data?.detail || "Bir şeyler ters gitti, lütfen tekrar deneyin.";
       toast.error(msg);
@@ -62,6 +105,7 @@ export default function App() {
     setVideo(null);
     setResult(null);
     setDrivingMode(false);
+    loadHistory();
   };
 
   return (
@@ -147,6 +191,8 @@ export default function App() {
             <p className="text-xs text-gray-600 text-center leading-relaxed">
               Altyazısı olan her YouTube videosuyla çalışır · Özet her zaman Türkçe
             </p>
+
+            <History items={history} onSelect={openFromHistory} />
           </div>
         )}
 

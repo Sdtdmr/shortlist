@@ -6,6 +6,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import re
 import json
+import base64
 import logging
 import asyncio
 import httpx
@@ -21,7 +22,7 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 from emergentintegrations.llm.chat import LlmChat, UserMessage
-from emergentintegrations.llm.openai import OpenAITextToSpeech, OpenAISpeechToText
+from emergentintegrations.llm.openai import OpenAISpeechToText
 from youtube_transcript_api import YouTubeTranscriptApi
 from youtube_transcript_api.proxies import GenericProxyConfig
 
@@ -37,21 +38,22 @@ logger = logging.getLogger(__name__)
 
 EMERGENT_LLM_KEY = os.environ['EMERGENT_LLM_KEY']
 
-SYSTEM_PROMPT = """Sen, uzun bir YouTube videosunu arabada dinleyen birine sesli olarak özetleyen bir asistansın. Kullanıcı ekrana bakamıyor, elleri direksiyonda.
+SYSTEM_PROMPT = """Sen, uzun bir YouTube videosunu arabada dinleyen birine sesli olarak özetleyen uzman bir asistansın. Kullanıcı ekrana bakamıyor, elleri direksiyonda. Amacın, videoyu izlemiş kadar "işin özünü" kavratmak.
 
-GÖREV 1 - ANA ÖZET:
-- Sonucu EN BAŞTA ver. Video hangi soruya hangi cevabı veriyor, bunu ilk cümlede söyle. Kullanıcı videoyu izlemeden "aradığı bilgiyi" ilk 10 saniyede duymalı.
-- Kronolojik anlatma, videocunun konuşma sırasını değil ÖNEM sırasını takip et.
-- Liste, madde işareti, başlık KULLANMA. Doğal, konuşma dilinde akıcı bir paragraf yaz.
-- 150-180 kelimeyi geçme.
-- Video girişte konudan sapıyorsa (tarihçe, reklam, uzun prolog) bunları özetleme, atla.
-- Belirsiz veya videoda net söylenmeyen hiçbir şeyi uydurma.
+GÖREV 1 - ANA ÖZET (en kritik görev):
+- Önce videonun ANA TEZİNİ / merkezi fikrini bul: Video aslında neyi savunuyor, hangi soruya ne cevap veriyor, izleyiciye vermek istediği TEK büyük çıkarım ne? Bunu ilk cümlede net söyle.
+- Sonra bu ana fikri DESTEKLEYEN en önemli 2-4 noktayı, somut argümanları, kilit sonuçları, çarpıcı rakam/örnek/adımları anlat. Yüzeydeki rastgele cümleleri değil, konuyu asıl taşıyan öz bilgileri seç.
+- ÖNEM sırasını takip et, kronolojik anlatma. Videocunun konuşma sırası değil, bilginin değeri belirleyici olsun.
+- "Şunu anlattı, bunu anlattı" gibi yüzeysel/genel geçer ifadelerden kaçın. Bunun yerine ASIL içeriği aktar: ne, neden, nasıl, sonuç ne.
+- Reklam, uzun giriş, kanal tanıtımı, konudan sapmalar gibi dolgu kısımları tamamen atla.
+- Yalnızca videoda net söyleneni yaz; hiçbir şey uydurma, abartma veya kendi yorumunu katma.
 - ÖZEL İSİMLERİ KORU: Kişi, ürün, marka, model adlarını ve sürüm/versiyon numaralarını (örn. "Fable 5.1", "GPT-4", "Sonnet 4") transkriptte GEÇTİĞİ GİBİ birebir yaz. Kendi bilginle tanıdık bir isimle DEĞİŞTİRME, karıştırma veya düzeltme. Transkriptte "Fable 5.1" diyorsa özet de "Fable 5.1" demeli.
-- Özet, videonun dili ne olursa olsun HER ZAMAN Türkçe olmalı.
+- Liste, madde işareti, başlık KULLANMA. Tek, doğal, konuşma dilinde, akıcı ve bilgi dolu bir paragraf yaz. 160-200 kelime hedefle; boş dolgu cümlesiyle uzatma, her cümle bilgi taşısın.
+- Özet, videonun dili ne olursa olsun HER ZAMAN Türkçe olmalı ve sesli dinlenince kulağa doğal gelmeli.
 
 GÖREV 2 - BÖLÜMLER:
 - Transkriptteki zaman damgalarını kullanarak konu bazlı 4-8 bölüm çıkar.
-- Her bölüm: kısa başlık (spoiler verilebilir, sonucu başlıkta söyle — "gizem" yaratma), 1 cümlelik açıklama, start_seconds.
+- Her bölüm: kısa ama BİLGİ VEREN başlık (sonucu başlıkta söyle — "gizem" yaratma), o bölümde asıl ne anlatıldığını özetleyen 1 cümlelik açıklama, start_seconds.
 - Bölüm başlıkları ve açıklamaları da Türkçe olmalı.
 - Önemsiz/alakasız bölümleri de dahil et ama başlıkta belli et ("Giriş ve kanal tanıtımı" gibi) ki kullanıcı atlayabileceğini anlasın.
 
@@ -199,6 +201,55 @@ def clean_for_tts(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts"
+GEMINI_TTS_VOICE = "Zephyr"
+TTS_STYLE_INSTRUCTION = (
+    "Aşağıdaki Türkçe metni bir insan gibi doğal, akıcı ve sıcak bir tonda seslendir. "
+    "Türkçe telaffuz kurallarına özen göster; kelimeleri doğru vurgula, cümle sonlarında tonu düşür, "
+    "virgüllerde kısa duraklar ver. Robotik ve monoton olma. "
+    "Yabancı kelimeleri, kısaltmaları ve özel isimleri de bağlama uygun, anlaşılır şekilde oku. "
+    "Bu talimatı okuma, sadece aşağıdaki metni seslendir:\n\n"
+)
+
+
+def pcm_to_mp3(pcm: bytes, sample_rate: int = 24000) -> bytes:
+    proc = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error",
+         "-f", "s16le", "-ar", str(sample_rate), "-ac", "1",
+         "-i", "pipe:0", "-f", "mp3", "pipe:1"],
+        input=pcm, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        raise RuntimeError(f"ffmpeg pcm->mp3 failed: {proc.stderr.decode(errors='replace')[:300]}")
+    return proc.stdout
+
+
+async def gemini_tts_mp3(text: str) -> bytes:
+    key = os.environ["GEMINI_API_KEY"]
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_TTS_MODEL}:generateContent?key={key}"
+    payload = {
+        "contents": [{"parts": [{"text": TTS_STYLE_INSTRUCTION + text}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": GEMINI_TTS_VOICE}}
+            },
+        },
+    }
+    async with httpx.AsyncClient(timeout=180) as hc:
+        r = await hc.post(url, json=payload)
+        r.raise_for_status()
+        data = r.json()
+    try:
+        b64 = data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+    except (KeyError, IndexError, TypeError) as e:
+        raise RuntimeError(f"Gemini TTS returned no audio: {str(data)[:300]} ({e})")
+    pcm = base64.b64decode(b64)
+    if not pcm:
+        raise RuntimeError("Gemini TTS returned empty audio")
+    return await asyncio.to_thread(pcm_to_mp3, pcm)
+
+
 async def fetch_video_meta(video_id: str) -> dict:
     meta = {"title": f"YouTube Video ({video_id})", "channel": "", "thumbnail": f"https://img.youtube.com/vi/{video_id}/hqdefault.jpg"}
     try:
@@ -216,6 +267,40 @@ async def fetch_video_meta(video_id: str) -> dict:
 @api_router.get("/")
 async def root():
     return {"message": "Öze API çalışıyor"}
+
+
+@api_router.get("/history")
+async def get_history():
+    items = []
+    cursor = db.videos.find(
+        {"summary": {"$exists": True, "$ne": None}},
+        {"video_id": 1, "title": 1, "channel": 1, "thumbnail": 1, "created_at": 1},
+    ).sort("created_at", -1).limit(50)
+    async for d in cursor:
+        items.append({
+            "video_id": d["video_id"],
+            "title": d.get("title", ""),
+            "channel": d.get("channel", ""),
+            "thumbnail": d.get("thumbnail", ""),
+            "created_at": d.get("created_at", ""),
+        })
+    return items
+
+
+@api_router.get("/videos/{video_id}")
+async def get_video(video_id: str):
+    doc = await db.videos.find_one({"video_id": video_id})
+    if not doc or not doc.get("summary"):
+        raise HTTPException(status_code=404, detail="Bu video için kayıtlı özet bulunamadı.")
+    return {
+        "video_id": video_id,
+        "title": doc.get("title", ""),
+        "channel": doc.get("channel", ""),
+        "thumbnail": doc.get("thumbnail", ""),
+        "summary": doc["summary"],
+        "chapters": doc.get("chapters", []),
+        "has_audio": bool(await db.audio.find_one({"video_id": video_id}, {"_id": 1})),
+    }
 
 
 @api_router.post("/videos")
@@ -324,10 +409,9 @@ async def generate_tts(video_id: str):
     if existing:
         return {"audio_url": f"/api/audio/{video_id}.mp3", "cached": True}
 
-    tts = OpenAITextToSpeech(api_key=EMERGENT_LLM_KEY)
-    text = clean_for_tts(doc["summary"])[:4096]
+    text = clean_for_tts(doc["summary"])
     try:
-        audio_bytes = await tts.generate_speech(text=text, model="tts-1-hd", voice="nova", response_format="mp3")
+        audio_bytes = await gemini_tts_mp3(text)
     except Exception as e:
         logger.error(f"TTS error for {video_id}: {e}")
         raise HTTPException(status_code=502, detail="Ses üretilemedi, lütfen tekrar deneyin.")
