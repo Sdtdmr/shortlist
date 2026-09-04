@@ -21,8 +21,6 @@ from datetime import datetime, timezone
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-from emergentintegrations.llm.chat import LlmChat, UserMessage
-from emergentintegrations.llm.openai import OpenAISpeechToText
 from youtube_transcript_api import YouTubeTranscriptApi
 from youtube_transcript_api.proxies import GenericProxyConfig
 
@@ -36,7 +34,8 @@ api_router = APIRouter(prefix="/api")
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-EMERGENT_LLM_KEY = os.environ['EMERGENT_LLM_KEY']
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 
 SYSTEM_PROMPT = """Sen, uzun bir YouTube videosunu arabada dinleyen birine sesli olarak özetleyen uzman bir asistansın. Kullanıcı ekrana bakamıyor, elleri direksiyonda. Amacın, videoyu izlemiş kadar "işin özünü" kavratmak.
 
@@ -162,13 +161,18 @@ def download_audio_sync(video_id: str, tmpdir: str) -> str:
 
 
 async def whisper_transcribe(video_id: str) -> list:
+    if not OPENAI_API_KEY:
+        raise RuntimeError("OPENAI_API_KEY is not configured")
     tmpdir = tempfile.mkdtemp()
     try:
         audio_path = await asyncio.to_thread(download_audio_sync, video_id, tmpdir)
-        stt = OpenAISpeechToText(api_key=EMERGENT_LLM_KEY)
+        from openai import AsyncOpenAI
+
+        stt = AsyncOpenAI(api_key=OPENAI_API_KEY)
         with open(audio_path, "rb") as f:
-            resp = await stt.transcribe(
-                file=f, model="whisper-1",
+            resp = await stt.audio.transcriptions.create(
+                file=f,
+                model="whisper-1",
                 response_format="verbose_json",
                 timestamp_granularities=["segment"],
             )
@@ -224,8 +228,25 @@ def pcm_to_mp3(pcm: bytes, sample_rate: int = 24000) -> bytes:
     return proc.stdout
 
 
+async def gemini_generate(prompt: str) -> str:
+    if not GEMINI_API_KEY:
+        raise RuntimeError("GEMINI_API_KEY is not configured")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
+    payload = {"contents": [{"parts": [{"text": prompt}]}]}
+    async with httpx.AsyncClient(timeout=180) as hc:
+        r = await hc.post(url, json=payload)
+        r.raise_for_status()
+        data = r.json()
+    try:
+        return data["candidates"][0]["content"]["parts"][0]["text"]
+    except (KeyError, IndexError, TypeError) as e:
+        raise RuntimeError(f"Gemini returned no text: {str(data)[:300]} ({e})")
+
+
 async def gemini_tts_mp3(text: str) -> bytes:
-    key = os.environ["GEMINI_API_KEY"]
+    if not GEMINI_API_KEY:
+        raise RuntimeError("GEMINI_API_KEY is not configured")
+    key = GEMINI_API_KEY
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_TTS_MODEL}:generateContent?key={key}"
     payload = {
         "contents": [{"parts": [{"text": TTS_STYLE_INSTRUCTION + text}]}],
@@ -371,15 +392,10 @@ async def summarize_video(video_id: str):
         return {"summary": doc["summary"], "chapters": doc["chapters"], "cached": True}
 
     transcript_text = format_transcript(doc["transcript"])
-    chat = LlmChat(
-        api_key=EMERGENT_LLM_KEY,
-        session_id=f"oze-{video_id}",
-        system_message=SYSTEM_PROMPT,
-    ).with_model("anthropic", "claude-sonnet-4-6")
-
-    user_message = UserMessage(text=f"Video başlığı: {doc['title']}\n\nTranskript (zaman damgalı):\n{transcript_text}")
     try:
-        response = await chat.send_message(user_message)
+        response = await gemini_generate(
+            f"{SYSTEM_PROMPT}\n\nVideo başlığı: {doc['title']}\n\nTranskript (zaman damgalı):\n{transcript_text}"
+        )
     except Exception as e:
         logger.error(f"LLM error for {video_id}: {e}")
         raise HTTPException(status_code=502, detail="Özet oluşturulamadı, lütfen tekrar deneyin.")
