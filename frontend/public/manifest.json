@@ -13,5 +13,10 @@
   "orientation": "portrait",
   "theme_color": "#0B0C10",
   "background_color": "#0B0C10",
-  "lang": "tr"
+  "lang": "tr",
+  "share_target": {
+    "action": "index.html",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  }
 }

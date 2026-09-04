@@ -10,10 +10,25 @@ import { SummaryCard } from "@/components/SummaryCard";
 import { VideoHeader } from "@/components/VideoHeader";
 import { DrivingMode } from "@/components/DrivingMode";
 import { History } from "@/components/History";
+import { Splash } from "@/components/Splash";
 import { useAudioController } from "@/hooks/useAudioController";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
+
+// Paylaşım hedefi / derin link: sayfa yüklenirken (modül seviyesinde, tek sefer)
+// paylaşılan linki yakala ki StrictMode çift-mount query'yi temizlese bile kaybolmasın.
+const _sp = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams("");
+const _sharedRaw = _sp.get("url") || _sp.get("text") || _sp.get("title") || "";
+const _sharedMatch = _sharedRaw.match(/https?:\/\/[^\s]+/);
+const INITIAL_SHARED_LINK = _sharedMatch
+  ? _sharedMatch[0]
+  : _sharedRaw.trim().startsWith("http")
+    ? _sharedRaw.trim()
+    : "";
+if (INITIAL_SHARED_LINK && typeof window !== "undefined") {
+  window.history.replaceState({}, "", window.location.pathname);
+}
 
 export default function App() {
   const [url, setUrl] = useState("");
@@ -23,6 +38,7 @@ export default function App() {
   const [result, setResult] = useState(null);
   const [drivingMode, setDrivingMode] = useState(false);
   const [history, setHistory] = useState([]);
+  const [showSplash, setShowSplash] = useState(true);
   const audio = useAudioController();
 
   const loadHistory = async () => {
@@ -36,6 +52,16 @@ export default function App() {
 
   useEffect(() => {
     loadHistory();
+    const t = setTimeout(() => setShowSplash(false), 1500);
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    if (INITIAL_SHARED_LINK) {
+      setUrl(INITIAL_SHARED_LINK);
+      summarize(INITIAL_SHARED_LINK);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const openFromHistory = async (videoId) => {
@@ -110,6 +136,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#0b0c10]">
+      <Splash show={showSplash} />
       <Toaster theme="dark" position="top-center" richColors />
       <audio ref={audio.audioRef} src={result?.audioUrl} preload="auto" />
       <DrivingMode
