@@ -11,6 +11,7 @@ import { celebrate } from '../lib/celebrate';
 import { reducedMotion, vibrate } from '../lib/motion';
 import { sfx } from '../lib/sound';
 import type { Gender, RevealResponse } from '../lib/types';
+import { DEMO_BUILD } from '../lib/env';
 
 type ThemeKey = Gender | 'N';
 const THEMES: Record<ThemeKey, { a: string; b: string; glow: string; colors: string[]; title: string }> = {
@@ -365,15 +366,16 @@ export function Finale({ token, demo, seen, onSeen, onDemoRestart, previewSetupL
           <button className="btn" onClick={showBoth}>
             👀 İki versiyonu da gör
           </button>
-          {previewSetupLink ? (
-            <a className="btn mint" href="/ebeveyn">
-              🛠️ Kurulumu Yap
-            </a>
-          ) : (
-            <a className="btn mint" href="/ebeveyn">
-              ← Ebeveyn paneline dön
-            </a>
-          )}
+          {!DEMO_BUILD &&
+            (previewSetupLink ? (
+              <a className="btn mint" href="/ebeveyn">
+                🛠️ Kurulumu Yap
+              </a>
+            ) : (
+              <a className="btn mint" href="/ebeveyn">
+                ← Ebeveyn paneline dön
+              </a>
+            ))}
           {onDemoRestart && (
             <button className="btn ghost" onClick={onDemoRestart}>
               Oyunu baştan dene

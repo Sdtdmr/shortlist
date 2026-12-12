@@ -4,6 +4,7 @@ import { ErrorBox, Spinner, TopBar } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import type { EventState } from '../lib/types';
 import { GameFlow } from './GameFlow';
+import { DEMO_BUILD } from '../lib/env';
 
 export function Home() {
   const params = new URLSearchParams(window.location.search);
@@ -63,9 +64,16 @@ function PreviewWelcome({ onTry }: { onTry: () => void }) {
         <button className="btn" onClick={onTry}>
           🎮 Oyunu Dene
         </button>
-        <a className="btn mint" href="/ebeveyn">
-          🛠️ Kurulumu Yap
-        </a>
+        {DEMO_BUILD ? (
+          <div className="card soft small" style={{ textAlign: 'left' }}>
+            🧪 Bu bir <b>test linki</b>: oyunu baştan sona oynayabilirsin. Kurulum, ebeveyn paneli ve gerçek açılış yayındaki
+            sitede (Vercel) çalışır.
+          </div>
+        ) : (
+          <a className="btn mint" href="/ebeveyn">
+            🛠️ Kurulumu Yap
+          </a>
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv, type Plugin, type ViteDevServer, type PreviewServer } from 'vite';
 import react from '@vitejs/plugin-react';
+import path from 'node:path';
 
 /**
  * Yerel geliştirmede /api/* isteklerini Vercel fonksiyonlarıyla aynı kodla yanıtlar.
@@ -36,8 +37,33 @@ export default defineConfig(({ mode }) => {
   for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'GENDER_ENC_KEY', 'TOKEN_SECRET', 'EVENT_ID']) {
     if (env[k] && !process.env[k]) process.env[k] = env[k];
   }
+  const demo = mode === 'demo'; // sunucusuz test linki derlemesi (npm run build:demo)
   return {
-    plugins: [react(), localApi(), siteUrl(env)],
+    base: demo ? './' : '/',
+    plugins: [
+      react(),
+      localApi(),
+      siteUrl(env),
+      demo && {
+        // Test derlemesinde oyun kuralları tarayıcıda çalışır: node:crypto yerine tarayıcı sürümü.
+        name: 'demo-crypto',
+        enforce: 'pre' as const,
+        resolveId(source: string, importer?: string) {
+          if (source === './crypto.js' && importer?.replace(/\\/g, '/').endsWith('/server/game.ts')) {
+            return path.resolve(process.cwd(), 'server/crypto-browser.ts');
+          }
+          return null;
+        },
+      },
+      demo && {
+        name: 'demo-meta',
+        transformIndexHtml: (html: string) =>
+          html.replace(
+            '</title>',
+            '</title>\n    <meta name="claude:search" content="Leylek Postası: bebek cinsiyeti açıklama oyununun test sürümü. Hafıza kartları, leylek uçuşu, bilgi yarışması ve şifreli kutudan oluşan dört kilidi açıp sihirli kutuyu açarsın. Krem, mint ve şeftali tonlarında sevimli, mobil uyumlu bir oyun." />',
+          ),
+      },
+    ],
     // Kod React ile yazıldı; paket küçük olsun diye API-uyumlu Preact ile derlenir (~40 KB daha az JS).
     resolve: {
       alias: {
@@ -48,7 +74,7 @@ export default defineConfig(({ mode }) => {
         'react/jsx-dev-runtime': 'preact/jsx-dev-runtime',
       },
     },
-    build: { target: 'es2019', cssCodeSplit: true, assetsInlineLimit: 2048 },
+    build: { target: 'es2019', cssCodeSplit: true, assetsInlineLimit: 2048, outDir: demo ? 'dist-demo' : 'dist' },
     server: { host: true },
   };
 });
