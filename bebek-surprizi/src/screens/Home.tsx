@@ -4,13 +4,16 @@ import { ErrorBox, Spinner, TopBar } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import type { EventState } from '../lib/types';
 import { GameFlow } from './GameFlow';
-import { DEMO_BUILD } from '../lib/env';
+import { DEMO_BUILD, STATIC_BUILD } from '../lib/env';
+import { hasSavedLink, StaticSetup } from './StaticSetup';
 
 export function Home() {
   const params = new URLSearchParams(window.location.search);
   const [state, setState] = useState<EventState | null>(null);
   const [error, setError] = useState('');
   const [demo, setDemo] = useState(params.get('demo') === '1');
+  // Bu cihazda link daha önce oluşturulduysa doğrudan paylaşım ekranı açılır (tek seferlik kurulum).
+  const [setup, setSetup] = useState(() => STATIC_BUILD && hasSavedLink());
 
   const fetchState = () => {
     setError('');
@@ -34,12 +37,13 @@ export function Home() {
   if (demo) {
     return <GameFlow demo eventName={state.name || 'Minik bebek'} previewSetupLink={!state.configured} />;
   }
-  if (!state.configured) return <PreviewWelcome onTry={() => setDemo(true)} />;
+  if (!state.configured && STATIC_BUILD && setup) return <StaticSetup onTry={() => setDemo(true)} />;
+  if (!state.configured) return <PreviewWelcome onTry={() => setDemo(true)} onSetup={() => setSetup(true)} />;
   return <GameFlow demo={false} eventName={state.name} />;
 }
 
 /** Cinsiyet henüz ayarlanmamışken linki ilk açan kişi (anne/baba) bu ekranı görür. */
-function PreviewWelcome({ onTry }: { onTry: () => void }) {
+function PreviewWelcome({ onTry, onSetup }: { onTry: () => void; onSetup: () => void }) {
   return (
     <div className="screen center" style={{ position: 'relative' }}>
       <TopBar />
@@ -59,7 +63,11 @@ function PreviewWelcome({ onTry }: { onTry: () => void }) {
         <button className="btn cta" onClick={onTry}>
           🎮 Oyunu Dene
         </button>
-        {DEMO_BUILD ? (
+        {STATIC_BUILD ? (
+          <button className="btn mint" onClick={onSetup}>
+            🛠️ Kurulumu Yap
+          </button>
+        ) : DEMO_BUILD ? (
           <div className="card soft small" style={{ textAlign: 'left' }}>
             🧪 Bu bir <b>test linki</b>: oyunu baştan sona oynayabilirsin. Kurulum, ebeveyn paneli ve gerçek açılış yayındaki
             sitede (Vercel) çalışır.

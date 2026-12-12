@@ -72,7 +72,23 @@ bebek-surprizi/
 
 ---
 
-## Yayına alma (≈10 dakika, GitHub + Vercel)
+## En kolay yol: GitHub Pages (tek dosya, sunucusuz)
+
+`github-pages/index.html` tek başına çalışan hazır dosyadır (yeniden üretmek için: `npm run build:static`).
+
+1. github.com → sağ üstte **+** → **New repository** → ad: `leylek` → **Public** → **Create repository**.
+2. Açılan sayfada **uploading an existing file** → `index.html` dosyasını sürükle → **Commit changes**.
+3. **Settings → Pages** → *Source*: **Deploy from a branch** → *Branch*: **main** / **(root)** → **Save**.
+4. 1–2 dakika sonra adres hazır: `https://<kullanıcı-adın>.github.io/leylek/`
+5. Anne/baba bu adresi açar → **Kurulumu Yap** → ad → cinsiyet → açılış zamanı → **Linki oluştur** →
+   **WhatsApp'ta paylaş**. Arkadaşlara giden link `…#k=…` ile biten **özel linktir**; çıplak adres kurulum sayfasıdır.
+
+Bu sürümde cinsiyet şifrelenmiş olarak paylaşım linkinin içinde taşınır: linke ya da sayfa koduna bakan kişi
+cinsiyeti göremez, Kız/Erkek linkleri aynı uzunluktadır. Ancak sunucu olmadığı için çözme kodu sayfadadır; kararlı bir
+yazılımcı kodu inceleyerek çözebilir. Ebeveyn paneli ve “herkesin tahminleri” grafiği bu sürümde yoktur. Tam gizlilik
+ve panel için aşağıdaki Vercel + Supabase yolunu kullanın.
+
+## Yayına alma: Vercel + Supabase (tam sürüm, ≈10 dakika)
 
 1. **Vercel'e proje ekle:** <https://vercel.com/new> → GitHub ile giriş → `shortlist` deposunu **Import**.
    - **Root Directory** → **Edit** → `bebek-surprizi` seç. Framework otomatik **Vite** gelir.

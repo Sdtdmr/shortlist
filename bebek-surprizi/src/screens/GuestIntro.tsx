@@ -3,6 +3,7 @@ import { MagicBox, Stork } from '../components/Art';
 import { TopBar } from '../components/ui';
 import { sfx } from '../lib/sound';
 import type { Gender } from '../lib/types';
+import { NO_SERVER } from '../lib/env';
 
 interface Props {
   eventName: string | null;
@@ -77,7 +78,7 @@ export function GuestIntro({ eventName, demo, busy, error, onStart }: Props) {
           {busy ? 'Kutu hazırlanıyor…' : 'Tahminimi kilitle, başla! 🔓'}
         </button>
       </div>
-      {!demo && (
+      {!demo && !NO_SERVER && (
         <p className="footer-link">
           <a href="/ebeveyn">Anne-Baba Girişi</a>
         </p>

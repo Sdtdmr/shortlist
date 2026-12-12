@@ -1,12 +1,15 @@
 /**
- * SADECE test linki (demo derlemesi) için: /api/* isteklerini tarayıcıda yanıtlar.
- * Gerçek cinsiyet yoktur; açılış her zaman nötr önizlemedir. Gerçek sitede bu dosya pakete girmez.
+ * Sunucusuz derlemeler için (demo test linki ve GitHub Pages sürümü): /api/* isteklerini tarayıcıda yanıtlar.
+ * Demo: gerçek cinsiyet yoktur, açılış nötr önizlemedir.
+ * Static: ayarlar ve şifreli cinsiyet paylaşım linkinde (#k=...) taşınır.
+ * Sunuculu gerçek sitede bu dosya pakete hiç girmez.
  */
 import { checkCode, pieceForLock, quizAnswer, quizView, riddleFor } from '../../server/game';
+import { readConfig, revealGender } from './staticConfig';
 
 interface Tok {
   g: string;
-  d: 1;
+  d: 0 | 1;
   q: 'K' | 'E';
   l: number;
   qf: number;
@@ -29,18 +32,30 @@ const dec = (s: unknown): Tok | null => {
 const bit = (n: number) => 1 << (n - 1);
 const before = (t: Tok, n: number) => (t.l & (bit(n) - 1)) === bit(n) - 1;
 
-function handle(path: string, b: Record<string, unknown>): [number, unknown] {
-  if (path === '/api/state') return [200, { configured: false, name: null, revealMode: 'instant', revealAt: null, now: Date.now() }];
-  if (path === '/api/parent') return [503, { error: 'Ebeveyn paneli bu test linkinde kapalı; gerçek sitede çalışır.' }];
+const STATIC = import.meta.env.MODE === 'static';
+
+async function handle(path: string, b: Record<string, unknown>): Promise<[number, unknown]> {
+  const cfg = STATIC ? readConfig() : null;
+  if (path === '/api/state')
+    return [200, { configured: !!cfg, name: cfg?.n ?? null, revealMode: cfg?.r ? 'scheduled' : 'instant', revealAt: cfg?.r ?? null, now: Date.now() }];
+  if (path === '/api/parent') return [503, { error: 'Ebeveyn paneli bu sürümde yok.' }];
 
   if (path === '/api/game' && b.action === 'start') {
     const g = Math.random().toString(36).slice(2);
-    return [200, { token: enc({ g, d: 1, q: b.guess === 'E' ? 'E' : 'K', l: 0, qf: 0, cf: 0 }) }];
+    const demo = !STATIC || b.demo === true || !cfg;
+    return [200, { token: enc({ g, d: demo ? 1 : 0, q: b.guess === 'E' ? 'E' : 'K', l: 0, qf: 0, cf: 0 }) }];
   }
   const t = dec(b.token);
   if (!t) return [401, { error: 'Oturum geçersiz.', code: 'bad_token' }];
 
-  if (path === '/api/reveal') return t.l === 15 ? [200, { status: 'demo' }] : [403, { error: 'Kilitler açılmadı.' }];
+  if (path === '/api/reveal') {
+    if (t.l !== 15) return [403, { error: 'Kutunun tüm kilitleri henüz açılmadı. 🔒' }];
+    if (t.d || !cfg) return [200, { status: 'demo' }];
+    if (cfg.r && Date.now() < Date.parse(cfg.r)) return [200, { status: 'wait', revealAt: cfg.r, now: Date.now() }];
+    const gender = await revealGender(cfg);
+    if (!gender) return [500, { error: 'Sır okunamadı: link eksik kopyalanmış olabilir. Linki anne-babadan tekrar iste. 🙈' }];
+    return [200, { status: 'revealed', gender, guess: t.q, correct: t.q === gender, stats: null }];
+  }
 
   switch (b.action) {
     case 'complete': {
@@ -86,7 +101,7 @@ export function installDemoApi() {
       /* boş */
     }
     await new Promise((r) => setTimeout(r, 120)); // ağ hissi
-    const [status, data] = handle(`/api/${m[1]}`, body);
+    const [status, data] = await handle(`/api/${m[1]}`, body);
     return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
   };
 }

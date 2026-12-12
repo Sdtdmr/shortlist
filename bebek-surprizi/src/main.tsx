@@ -14,7 +14,9 @@ const boot = () =>
   );
 
 // Test linki derlemesinde API tarayıcıda taklit edilir; gerçek derlemede bu dal tamamen silinir.
-if (import.meta.env.MODE === 'demo') {
+if (import.meta.env.MODE === 'demo' || import.meta.env.MODE === 'static') {
+  // Paylaşım linki açıkken adres değişirse (#k=...) sayfayı baştan kur.
+  if (import.meta.env.MODE === 'static') window.addEventListener('hashchange', () => window.location.reload());
   import('./lib/demoApi').then((m) => {
     m.installDemoApi();
     boot();

@@ -11,7 +11,7 @@ import { celebrate } from '../lib/celebrate';
 import { reducedMotion, vibrate } from '../lib/motion';
 import { sfx } from '../lib/sound';
 import type { Gender, RevealResponse } from '../lib/types';
-import { DEMO_BUILD } from '../lib/env';
+import { NO_SERVER, STATIC_BUILD } from '../lib/env';
 
 type ThemeKey = Gender | 'N';
 const THEMES: Record<ThemeKey, { a: string; b: string; glow: string; colors: string[]; title: string }> = {
@@ -52,7 +52,9 @@ interface Props {
 const GUESS_LABEL: Record<Gender, string> = { K: 'Kız', E: 'Erkek' };
 
 function shareUrl() {
-  const msg = `Leylek sihirli kutuyu getirdi, ben açtım! 🎁 Sıra sende: bebeğin cinsiyetini öğrenmek için oyunu bitir 👉 ${window.location.origin}/`;
+  // GitHub Pages sürümünde oyun linki ayarları (#k=...) taşır: tam adres paylaşılır.
+  const link = STATIC_BUILD ? window.location.href : `${window.location.origin}/`;
+  const msg = `Leylek sihirli kutuyu getirdi, ben açtım! 🎁 Sıra sende: bebeğin cinsiyetini öğrenmek için oyunu bitir 👉 ${link}`;
   return `https://wa.me/?text=${encodeURIComponent(msg)}`;
 }
 
@@ -359,9 +361,13 @@ export function Finale({ token, demo, seen, onSeen, onDemoRestart, previewSetupL
           <div className="card">
             <h3 style={{ marginBottom: 4 }}>{revealed.correct ? 'Tahminin doğru çıktı! 🎯' : 'Bu sefer olmadı 🙈'}</h3>
             <p className="small muted">Senin tahminin: {GUESS_LABEL[revealed.guess]}</p>
-            <p style={{ fontWeight: 800, margin: '10px 0 8px' }}>Herkesin tahminleri</p>
-            <StatBar k={revealed.stats.K} e={revealed.stats.E} />
-            <p className="tiny muted" style={{ margin: '8px 0 0' }}>{revealed.stats.total} kişi tahmin yaptı</p>
+            {revealed.stats && (
+              <>
+                <p style={{ fontWeight: 800, margin: '10px 0 8px' }}>Herkesin tahminleri</p>
+                <StatBar k={revealed.stats.K} e={revealed.stats.E} />
+                <p className="tiny muted" style={{ margin: '8px 0 0' }}>{revealed.stats.total} kişi tahmin yaptı</p>
+              </>
+            )}
           </div>
           <div className="card soft">
             <p style={{ margin: 0 }}>📸 <b>Ekran görüntüsü al ve aileye gönder!</b></p>
@@ -386,7 +392,12 @@ export function Finale({ token, demo, seen, onSeen, onDemoRestart, previewSetupL
           <button className="btn" onClick={showBoth}>
             👀 İki versiyonu da gör
           </button>
-          {!DEMO_BUILD &&
+          {STATIC_BUILD && previewSetupLink && (
+            <a className="btn mint" href={window.location.pathname}>
+              🛠️ Kuruluma dön
+            </a>
+          )}
+          {!NO_SERVER &&
             (previewSetupLink ? (
               <a className="btn mint" href="/ebeveyn">
                 🛠️ Kurulumu Yap

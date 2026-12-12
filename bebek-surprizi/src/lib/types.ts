@@ -22,7 +22,7 @@ export type RevealResponse =
       gender: Gender;
       guess: Gender;
       correct: boolean;
-      stats: { K: number; E: number; total: number };
+      stats: { K: number; E: number; total: number } | null; // GitHub Pages sürümünde yok
     };
 
 export interface QuizQuestion {

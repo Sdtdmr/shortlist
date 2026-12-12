@@ -9,6 +9,8 @@ import { api, ApiError, tokenLocks } from '../lib/api';
 import { load, remove, save } from '../lib/storage';
 import type { Gender, Sym } from '../lib/types';
 import { GuestIntro } from './GuestIntro';
+import { STATIC_BUILD } from '../lib/env';
+import { readConfig } from '../lib/staticConfig';
 import { PieceEarned } from './PieceEarned';
 import { MemoryGame } from './games/MemoryGame';
 import { QuizGame } from './games/QuizGame';
@@ -69,7 +71,8 @@ interface Props {
 }
 
 export function GameFlow({ demo, eventName, previewSetupLink }: Props) {
-  const key = demo ? 'bs.demo.v1' : 'bs.guest.v1';
+  // GitHub Pages sürümünde her paylaşım linkinin ilerlemesi ayrı tutulur.
+  const key = demo ? 'bs.demo.v1' : STATIC_BUILD ? `bs.guest.v1.${readConfig()?.id ?? 'x'}` : 'bs.guest.v1';
   const [progress, setProgress] = useState<Progress | null>(() => {
     const p = load<Progress>(key);
     return p && p.v === 1 && typeof p.token === 'string' ? p : null;

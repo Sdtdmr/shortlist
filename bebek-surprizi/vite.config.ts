@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv, type Plugin, type ViteDevServer, type PreviewServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 
 /**
  * Yerel geliştirmede /api/* isteklerini Vercel fonksiyonlarıyla aynı kodla yanıtlar.
@@ -31,16 +32,55 @@ function siteUrl(env: Record<string, string>): Plugin {
   };
 }
 
+/** GitHub Pages sürümü: JS ve CSS'i index.html'e göm, favicon'u veri adresine çevir, mutlak adres isteyen OG etiketlerini at. */
+function singleFile(): Plugin {
+  return {
+    name: 'single-file',
+    enforce: 'post',
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html: string) =>
+        html
+          .split('\n')
+          .filter((l) => !l.includes('__SITE_URL__'))
+          .join('\n')
+          .replace(
+            /<link rel="icon"[^>]*>/,
+            `<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(readFileSync(path.resolve(process.cwd(), 'public/favicon.svg'), 'utf8'))}" />`,
+          ),
+    },
+    generateBundle(_opts, bundle) {
+      const html = Object.values(bundle).find((a) => a.type === 'asset' && a.fileName === 'index.html');
+      if (!html || html.type !== 'asset') return;
+      let src = String(html.source);
+      for (const [name, item] of Object.entries(bundle)) {
+        if (item.type === 'chunk') {
+          const code = item.code.replace(/__VITE_PRELOAD__/g, 'void 0').replace(/<\/script/gi, '<\\/script');
+          src = src.replace(new RegExp(`<script[^>]*src="[^"]*${item.fileName.replace(/[.]/g, '\\.')}"[^>]*></script>`), () => `<script type="module">${code}</script>`);
+          delete bundle[name];
+        } else if (item.fileName.endsWith('.css')) {
+          src = src.replace(new RegExp(`<link[^>]*href="[^"]*${item.fileName.replace(/[.]/g, '\\.')}"[^>]*>`), () => `<style>${String(item.source)}</style>`);
+          delete bundle[name];
+        }
+      }
+      html.source = src;
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   // Sunucu kodu process.env'den okur; yerelde .env dosyasını oraya aktar.
   for (const k of ['SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY', 'GENDER_ENC_KEY', 'TOKEN_SECRET', 'EVENT_ID']) {
     if (env[k] && !process.env[k]) process.env[k] = env[k];
   }
-  const demo = mode === 'demo'; // sunucusuz test linki derlemesi (npm run build:demo)
+  const demo = mode === 'demo' || mode === 'static'; // sunucusuz derlemeler (test linki / GitHub Pages)
+  const single = mode === 'static'; // GitHub Pages: her şey tek index.html içinde
   return {
     base: demo ? './' : '/',
+    publicDir: single ? false : 'public',
     plugins: [
+      single && singleFile(),
       react(),
       localApi(),
       siteUrl(env),
@@ -72,9 +112,24 @@ export default defineConfig(({ mode }) => {
         'react-dom': 'preact/compat',
         'react/jsx-runtime': 'preact/jsx-runtime',
         'react/jsx-dev-runtime': 'preact/jsx-dev-runtime',
+        ...(single
+          ? {
+              '@fontsource/baloo-2/600.css': path.resolve(process.cwd(), 'src/fonts-static.css'),
+              '@fontsource/baloo-2/800.css': path.resolve(process.cwd(), 'src/empty.css'),
+            }
+          : {}),
       },
     },
-    build: { target: 'es2019', cssCodeSplit: true, assetsInlineLimit: 2048, outDir: demo ? 'dist-demo' : 'dist' },
+    build: single
+      ? {
+          target: 'es2019',
+          outDir: 'dist-static',
+          cssCodeSplit: false,
+          modulePreload: false,
+          assetsInlineLimit: 1_000_000, // fontlar CSS'e gömülsün
+          rollupOptions: { output: { inlineDynamicImports: true } },
+        }
+      : { target: 'es2019', cssCodeSplit: true, assetsInlineLimit: 2048, outDir: demo ? 'dist-demo' : 'dist' },
     server: { host: true },
   };
 });

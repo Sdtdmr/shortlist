@@ -14,7 +14,8 @@
     "test:e2e": "tsx scripts/e2e.ts",
     "test:security": "tsx scripts/security-check.ts",
     "make:og": "tsx scripts/make-og.ts",
-    "build:demo": "vite build --mode demo"
+    "build:demo": "vite build --mode demo",
+    "build:static": "vite build --mode static"
   },
   "dependencies": {
     "@fontsource/baloo-2": "^5.3.1",
