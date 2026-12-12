@@ -72,46 +72,29 @@ bebek-surprizi/
 
 ---
 
-## 1) Supabase kurulumu
+## Yayına alma (≈10 dakika, GitHub + Vercel)
 
-1. <https://supabase.com> → **New project**. Bölge olarak **Frankfurt (eu-central-1)** seç, Türkiye'ye yakındır.
-2. Sol menü → **SQL Editor** → `supabase/schema.sql` dosyasının tamamını yapıştır → **Run**.
-3. **Project Settings → API** (yeni panelde **API Keys**):
-   - **Project URL** → `SUPABASE_URL`
-   - **service_role** anahtarı (ya da yeni **secret** anahtar, `sb_secret_…`) → `SUPABASE_SERVICE_KEY`
-   - `anon` / `publishable` anahtarına **gerek yok**. Tarayıcı Supabase'e hiç bağlanmaz.
+1. **Vercel'e proje ekle:** <https://vercel.com/new> → GitHub ile giriş → `shortlist` deposunu **Import**.
+   - **Root Directory** → **Edit** → `bebek-surprizi` seç. Framework otomatik **Vite** gelir.
+   - **Deploy**'a bas. İlk açılışta sayfa *“Kurulum eksik…”* diyecek; bu normal, veritabanı henüz yok.
+2. **Veritabanını bağla:** Vercel'de projeye gir → **Storage** sekmesi → **Create Database** → **Supabase**.
+   - Bölge: **Frankfurt (eu-central-1)**. Projeye bağla (**Connect Project**), tüm ortamlar seçili kalsın.
+   - Bu adım `SUPABASE_URL` ve `SUPABASE_SERVICE_ROLE_KEY` değişkenlerini **kendisi ekler**.
+3. **Tabloları kur:** Storage'daki Supabase kartından **Open in Supabase** → sol menüde **SQL Editor**
+   → `supabase/schema.sql` dosyasının tamamını yapıştır → **Run**. “Success. No rows returned” görmelisin.
+4. **Yeniden yayınla:** Vercel → **Deployments** → en üstteki → **⋯** → **Redeploy**.
+   (Ortam değişkenleri yalnızca yeni yayında devreye girer.)
+5. **Kontrol:** `https://<proje>.vercel.app` açılınca “Sana küçük bir sürpriz hazırladım!” ekranı gelir.
+6. **Kardeşin kursun:** “Kurulumu Yap” → ad → cinsiyet → açılış zamanı → (isteğe bağlı sorular) → PIN.
+   Sonra panelden **“WhatsApp'ta paylaş”**.
 
-## 2) Ortam değişkenleri (`.env.example`)
-
-| Değişken | Açıklama |
-|---|---|
-| `SUPABASE_URL` | Supabase proje adresi |
-| `SUPABASE_SERVICE_KEY` | service_role / secret anahtar (yalnızca sunucuda) |
-| `GENDER_ENC_KEY` | Cinsiyet şifreleme anahtarı, en az 32 karakter. Üret: `openssl rand -base64 32` |
-| `TOKEN_SECRET` | Jeton imzalama anahtarı, en az 32 karakter. Üret: `openssl rand -base64 32` |
-| `SITE_URL` | İsteğe bağlı. Özel alan adı kullanırsan, örn. `https://bebek.example.com` |
-| `EVENT_ID` | İsteğe bağlı, varsayılan `main` |
-
-> `openssl` yoksa: <https://generate-random.org/api-key-generator> gibi bir araçla 40+ karakterlik
-> rastgele iki dize üretip kullanabilirsin. `GENDER_ENC_KEY` kurulumdan sonra değişirse kayıtlı cinsiyet
-> çözülemez, anne-babanın panelden yeniden seçmesi gerekir.
-
-## 3) Vercel'e deploy (adım adım)
-
-1. Kodu GitHub'a gönder. Bu klasör `bebek-surprizi/` alt klasöründe.
-2. <https://vercel.com/new> → GitHub deposunu **Import** et.
-3. **Root Directory** → `bebek-surprizi` seç. *Framework Preset* otomatik olarak **Vite** gelir,
-   Build Command `npm run build`, Output `dist`.
-4. **Environment Variables** bölümüne yukarıdaki 4 zorunlu değişkeni ekle
-   (`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `GENDER_ENC_KEY`, `TOKEN_SECRET`).
-5. **Deploy**. Bir dakika içinde `https://<proje>.vercel.app` hazır olur.
-6. (Önerilir) **Settings → Functions → Function Region** → **Frankfurt (fra1)**, Supabase ile aynı bölge.
-7. Linki **önce kardeşine** gönder. Ana sayfa onu karşılar; “Oyunu Dene” ile önizler, “Kurulumu Yap”
-   ile cinsiyeti kendisi ayarlar.
-8. Kurulumdan sonra anne-baba panelindeki **“WhatsApp'ta paylaş”** butonuyla herkese gönderilir.
-   WhatsApp önizlemesi nötrdür: “Bir sır var... 🎁”.
-
-> Değişken ekledikten ya da değiştirdikten sonra Vercel'de **Redeploy** gerekir.
+> İsteğe bağlı: `GENDER_ENC_KEY` ve `TOKEN_SECRET` (her biri `openssl rand -base64 32`) eklenmezse sunucudaki
+> Supabase gizli anahtarından türetilir. Supabase anahtarı ileride yenilenirse kayıtlı cinsiyet çözülemez;
+> anne-baba panelden yeniden seçmelidir.
+>
+> Supabase'i Vercel dışında kendin açtıysan: Vercel → Settings → Environment Variables'a `SUPABASE_URL`
+> ve `SUPABASE_SERVICE_KEY` (service_role / secret anahtar) ekle, sonra 3. ve 4. adımlar aynı.
+>
 > WhatsApp önizleme görselini önbellekte tutar; görsel güncellenmezse linkin sonuna `?v=2` ekleyerek paylaş.
 
 ## Yerelde çalıştırma

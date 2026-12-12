@@ -34,7 +34,7 @@ function siteUrl(env: Record<string, string>): Plugin {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   // Sunucu kodu process.env'den okur; yerelde .env dosyasını oraya aktar.
-  for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'GENDER_ENC_KEY', 'TOKEN_SECRET', 'EVENT_ID']) {
+  for (const k of ['SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY', 'GENDER_ENC_KEY', 'TOKEN_SECRET', 'EVENT_ID']) {
     if (env[k] && !process.env[k]) process.env[k] = env[k];
   }
   const demo = mode === 'demo'; // sunucusuz test linki derlemesi (npm run build:demo)

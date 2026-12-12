@@ -4,7 +4,7 @@
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { IS_DEPLOYED } from './config.js';
+import { IS_DEPLOYED, SetupError, supabaseEnv } from './config.js';
 
 export interface EventRow {
   id: string;
@@ -65,6 +65,13 @@ class SupabaseStore implements Store {
     if (this.key.startsWith('eyJ')) headers.Authorization = `Bearer ${this.key}`;
     const res = await fetch(`${this.url}/rest/v1/${pathAndQuery}`, { ...init, headers });
     if (!res.ok) {
+      if (res.status === 404 || res.status === 401 || res.status === 403) {
+        const t = await res.text().catch(() => '');
+        if (res.status === 404 && /PGRST20[0-9]|does not exist|schema cache/i.test(t))
+          throw new SetupError("Kurulum eksik: Supabase'de tablolar yok. SQL Editor'da supabase/schema.sql dosyasını çalıştırın.");
+        if (res.status === 401 || res.status === 403)
+          throw new SetupError('Kurulum eksik: Supabase anahtarı geçersiz ya da service_role/secret anahtarı değil.');
+      }
       // Gövdeyi loglamıyoruz (içinde şifreli de olsa veri olabilir); yalnızca durum kodu.
       throw new Error(`Supabase isteği başarısız (${res.status}) – ${pathAndQuery.split('?')[0]}`);
     }
@@ -208,12 +215,11 @@ let instance: Store | null = null;
 
 export function store(): Store {
   if (instance) return instance;
-  const url = process.env.SUPABASE_URL?.replace(/\/+$/, '');
-  const key = process.env.SUPABASE_SERVICE_KEY;
-  if (url && key) {
-    instance = new SupabaseStore(url, key);
+  const sb = supabaseEnv();
+  if (sb) {
+    instance = new SupabaseStore(sb.url, sb.key);
   } else if (IS_DEPLOYED) {
-    throw new Error('SUPABASE_URL / SUPABASE_SERVICE_KEY ortam değişkenleri eksik.');
+    throw new SetupError('Kurulum eksik: Vercel ortam değişkenlerinde Supabase bağlantısı (URL ve gizli anahtar) bulunamadı.');
   } else {
     console.warn('[bebek-surprizi] Supabase ayarlı değil → yerel .data/dev-db.json kullanılıyor.');
     instance = new FileStore();

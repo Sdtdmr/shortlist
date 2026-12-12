@@ -4,6 +4,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { handleGame, handleParent, handleReveal, handleState, type Ctx, type Result } from './handlers.js';
+import { SetupError } from './config.js';
 
 export type RouteName = 'state' | 'game' | 'reveal' | 'parent';
 
@@ -47,6 +48,10 @@ export async function runRoute(name: RouteName, req: IncomingMessage, res: Serve
     }
     result = await routes[name]({ method: req.method || 'GET', body });
   } catch (err) {
+    if (err instanceof SetupError) {
+      console.error(`[api/${name}]`, err.message);
+      return send(res, { status: 503, body: { error: err.message, code: 'setup' } });
+    }
     // Hata mesajları cinsiyet içermez; yalnızca teknik açıklama loglanır.
     console.error(`[api/${name}]`, err instanceof Error ? err.message : 'bilinmeyen hata');
     result = { status: 500, body: { error: 'Bir şeyler ters gitti, birazdan tekrar dene. 🙏' } };
