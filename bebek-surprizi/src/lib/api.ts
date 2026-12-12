@@ -1,4 +1,4 @@
-import type { EventState, QuizQuestion, RevealResponse, Sym } from './types';
+import type { EventState, QuizAnswer, QuizView, RevealResponse, Sym } from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -44,13 +44,8 @@ export const api = {
 
   start: (name: string, guess: string, demo: boolean) => game<{ token: string }>('start', { name, guess, demo }),
   complete: (token: string, lock: 1 | 2) => game<{ token: string; piece: Sym }>('complete', { token, lock }),
-  quiz: (token: string) =>
-    game<{ questions: QuizQuestion[]; hint: Record<string, number[]> | null; fails: number }>('quiz', { token }),
-  quizSubmit: (token: string, answers: Record<string, number>) =>
-    game<{ ok: boolean; score: number; token: string; piece?: Sym; hintUnlocked?: boolean }>('quiz-submit', {
-      token,
-      answers,
-    }),
+  quiz: (token: string) => game<QuizView>('quiz', { token }),
+  quizAnswer: (token: string, index: number, choice: number) => game<QuizAnswer>('quiz-answer', { token, index, choice }),
   riddle: (token: string) =>
     game<{ intro: string; lines: string[]; keys: Sym[]; earned: Sym[]; hint: Sym[] }>('riddle', { token }),
   codeSubmit: (token: string, code: string[]) =>

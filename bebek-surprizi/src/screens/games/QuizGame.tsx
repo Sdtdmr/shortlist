@@ -1,138 +1,205 @@
-import { useCallback, useEffect, useState } from 'react';
-import { api, ApiError } from '../../lib/api';
-import { sfx } from '../../lib/sound';
-import type { QuizQuestion, Sym } from '../../lib/types';
+/**
+ * Kilit 3 — Balon Yarışması: soru yukarıda, cevaplar balonlarda. Doğru balonu patlat!
+ * Her cevaptan sonra anında doğru/yanlış gösterilir. 5 sorudan en az 3 doğru gerekir;
+ * olmazsa yeni sorularla tekrar denenir (cevaplar görüldüğü için aynı sorular gelmez).
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BalloonShape, Burst } from '../../components/Art';
 import { ErrorBox, Modal, Spinner } from '../../components/ui';
+import { api, ApiError } from '../../lib/api';
+import { vibrate } from '../../lib/motion';
+import { sfx } from '../../lib/sound';
+import type { QuizView, Sym } from '../../lib/types';
 
 interface Props {
   token: string;
-  onToken: (t: string) => void; // hata sayacı jetonda tutulur
+  onToken: (t: string) => void;
   onWin: (token: string, piece: Sym) => void;
   onBadToken: () => void;
 }
 
-export function QuizGame({ token, onToken, onWin, onBadToken }: Props) {
-  const [questions, setQuestions] = useState<QuizQuestion[] | null>(null);
-  const [hint, setHint] = useState<Record<string, number[]> | null>(null);
-  const [idx, setIdx] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, number>>({});
-  const [error, setError] = useState('');
-  const [sending, setSending] = useState(false);
-  const [result, setResult] = useState<{ score: number; hintUnlocked: boolean } | null>(null);
+const COLORS = ['#FFD966', '#8FD9B6', '#FFB38A', '#C9E57A'];
+const PASS = 3;
 
-  const load = useCallback(
-    async (tok: string) => {
-      setError('');
-      setQuestions(null);
-      try {
-        const r = await api.quiz(tok);
-        setQuestions(r.questions);
-        setHint(r.hint);
-        setIdx(0);
-        setAnswers({});
-      } catch (e) {
+interface Feedback {
+  choice: number;
+  correct: boolean;
+  correctIndex: number;
+}
+
+export function QuizGame({ token, onToken, onWin, onBadToken }: Props) {
+  const [view, setView] = useState<QuizView | null>(null);
+  const [idx, setIdx] = useState(0);
+  const [pending, setPending] = useState<number | null>(null);
+  const [fb, setFb] = useState<Feedback | null>(null);
+  const [error, setError] = useState('');
+  const [failInfo, setFailInfo] = useState<{ score: number; hintUnlocked: boolean } | null>(null);
+  const [won, setWon] = useState(false);
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+
+  const load = useCallback(async () => {
+    setError('');
+    setView(null);
+    setFb(null);
+    try {
+      const v = await api.quiz(tokenRef.current);
+      setView(v);
+      const first = v.results.findIndex((r) => !r);
+      setIdx(first < 0 ? v.questions.length - 1 : first);
+    } catch (e) {
       if (e instanceof ApiError && e.code === 'bad_token') return onBadToken();
-        setError(e instanceof ApiError ? e.message : 'Sorular yüklenemedi.');
-      }
-    },
-    [],
-  );
+      setError(e instanceof ApiError ? e.message : 'Sorular yüklenemedi.');
+    }
+  }, [onBadToken]);
 
   useEffect(() => {
-    void load(token);
+    void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const submit = async (all: Record<string, number>) => {
-    setSending(true);
-    setError('');
+  const pop = async (choice: number) => {
+    if (!view || fb || pending !== null) return;
+    setPending(choice);
+    sfx.tap();
     try {
-      const r = await api.quizSubmit(token, all);
-      if (r.ok && r.piece) {
+      const r = await api.quizAnswer(tokenRef.current, idx, choice);
+      onToken(r.token);
+      setFb({ choice, correct: r.correct, correctIndex: r.correctIndex });
+      setView((v) => v && { ...v, results: v.results.map((x, i) => (i === idx ? { correct: r.correct, correctIndex: r.correctIndex } : x)) });
+      if (r.correct) {
+        sfx.pop();
         sfx.match();
-        onWin(r.token, r.piece);
+        vibrate(40);
       } else {
+        sfx.pop();
         sfx.fail();
-        onToken(r.token);
-        setResult({ score: r.score, hintUnlocked: !!r.hintUnlocked });
+        vibrate([30, 40, 30]);
+      }
+      if (r.done?.passed && r.done.piece) {
+        const piece = r.done.piece;
+        setWon(true);
+        window.setTimeout(() => onWin(r.token, piece), 2200);
+      } else if (r.done) {
+        const info = { score: r.done.score, hintUnlocked: !!r.done.hintUnlocked };
+        window.setTimeout(() => setFailInfo(info), 1700);
       }
     } catch (e) {
       if (e instanceof ApiError && e.code === 'bad_token') return onBadToken();
       setError(e instanceof ApiError ? e.message : 'Gönderilemedi.');
     } finally {
-      setSending(false);
+      setPending(null);
     }
   };
 
-  const choose = (qid: string, opt: number) => {
-    sfx.tap();
-    const next = { ...answers, [qid]: opt };
-    setAnswers(next);
-    window.setTimeout(() => {
-      if (!questions) return;
-      if (idx < questions.length - 1) setIdx(idx + 1);
-      else void submit(next);
-    }, 260);
-  };
+  if (error && !view) return <ErrorBox message={error} onRetry={load} />;
+  if (!view) return <Spinner />;
 
-  if (error && !questions) return <ErrorBox message={error} onRetry={() => load(token)} />;
-  if (!questions) return <Spinner />;
+  const q = view.questions[idx];
+  const removed = view.hint?.[q.id] ?? [];
+  const score = view.results.filter((r) => r?.correct).length;
+  const answered = view.results.filter(Boolean).length;
+  const isLast = answered >= view.questions.length;
 
-  const q = questions[idx];
-  const removed = hint?.[q.id] ?? [];
   return (
     <div>
-      <div className="dots" aria-label={`Soru ${idx + 1} / ${questions.length}`}>
-        {questions.map((qq, i) => (
-          <i key={qq.id} className={i === idx ? 'on' : answers[qq.id] !== undefined ? 'done' : ''} />
-        ))}
+      <div className="score-dots" aria-label={`${score} doğru, en az ${PASS} gerekli`}>
+        {view.questions.map((qq, i) => {
+          const r = view.results[i];
+          return (
+            <i key={qq.id} className={r ? (r.correct ? 'ok' : 'no') : i === idx ? 'on' : ''}>
+              {r ? (r.correct ? '✓' : '✗') : ''}
+            </i>
+          );
+        })}
       </div>
-      <div className="card" key={q.id} style={{ animation: 'enter .35s both' }}>
-        <p className="small muted" style={{ marginBottom: 4 }}>
-          Soru {idx + 1}/{questions.length}
-          {hint && ' · 🪄 50/50 ipucu açık'}
-        </p>
-        <h3 style={{ fontSize: 22 }}>{q.q}</h3>
-        <div className="stack mt">
-          {q.options.map((o, i) => (
+
+      <div className="card q-card" key={`q-${view.attempt}-${idx}`} style={{ animation: 'enter .4s both' }}>
+        <div className="q-meta">
+          <span>
+            Soru {idx + 1}/{view.questions.length}
+          </span>
+          <span>
+            ✅ {score} doğru · en az {PASS}
+          </span>
+        </div>
+        <h3>{q.q}</h3>
+        {!fb && <p className="small muted" style={{ margin: '6px 0 0' }}>🎈 Doğru cevabı taşıyan balonu patlat!</p>}
+        {view.hint && !fb && <p className="small" style={{ margin: '4px 0 0' }}>🪄 İpucu: iki yanlış balon uçup gitti!</p>}
+      </div>
+
+      <div className="balloon-field" key={`f-${view.attempt}-${idx}`}>
+        {q.options.map((o, i) => {
+          if (removed.includes(i)) return <span key={i} />;
+          let state = '';
+          if (pending === i) state = 'wait';
+          if (fb) {
+            if (i === fb.choice) state = `pop ${fb.correct ? 'good' : 'bad'}`;
+            else if (i === fb.correctIndex) state = 'right';
+            else state = 'away';
+          }
+          return (
             <button
               key={i}
               type="button"
-              className={`btn white opt${answers[q.id] === i ? ' chosen' : ''}${removed.includes(i) ? ' gone' : ''}`}
-              disabled={sending || removed.includes(i)}
-              onClick={() => choose(q.id, i)}
+              className={`bl ${state}`}
+              style={{ ['--d' as string]: `${i * 0.12}s` }}
+              onClick={() => pop(i)}
+              disabled={!!fb || pending !== null}
+              aria-label={`${'ABCD'[i]} şıkkı: ${o}`}
             >
-              <span style={{ opacity: 0.55 }}>{'ABCD'[i]})</span> {o}
+              <span className="bl-float">
+                <span className="bl-balloon-wrap">
+                  <BalloonShape color={COLORS[i]} className="bl-balloon" />
+                  {fb && i === fb.choice && (
+                    <Burst colors={fb.correct ? [COLORS[i], '#FFFFFF', '#5CC391', '#FFE27A'] : [COLORS[i], '#D8CBB8', '#FFFFFF']} count={14} distance={62} />
+                  )}
+                  {fb && i === fb.choice && fb.correct && <span className="plus-one">+1 ⭐</span>}
+                </span>
+                <span className="bl-tag">
+                  <span className="bl-letter">{'ABCD'[i]}</span>
+                  <span>{o}</span>
+                  {fb && (i === fb.correctIndex ? ' ✓' : i === fb.choice ? ' ✗' : '')}
+                </span>
+              </span>
             </button>
-          ))}
-        </div>
+          );
+        })}
       </div>
-      <div className="row mt" style={{ alignItems: 'center' }}>
-        {idx > 0 ? (
-          <button className="btn ghost" style={{ width: 'auto', flex: 'none' }} onClick={() => setIdx(idx - 1)} disabled={sending}>
-            ← Geri
-          </button>
-        ) : (
-          <span />
-        )}
-        {sending && <span className="small muted" style={{ textAlign: 'right' }}>Cevaplar kontrol ediliyor…</span>}
-      </div>
-      {error && <div className="err mt">{error}</div>}
 
-      {result && (
+      {fb && (
+        <div className={`feedback ${fb.correct ? 'good' : 'bad'}`}>
+          {fb.correct ? ['Doğru! 🎉', 'Harikasın! 🌟', 'Bildin! 👏'][idx % 3] : `Olmadı 🙈 Doğrusu: ${q.options[fb.correctIndex]}`}
+        </div>
+      )}
+      {fb && !isLast && (
+        <button
+          className="btn mt"
+          onClick={() => {
+            setFb(null);
+            setIdx((n) => n + 1);
+          }}
+        >
+          Sonraki soru →
+        </button>
+      )}
+      {won && <p style={{ textAlign: 'center', fontWeight: 800, marginTop: 12 }}>🎉 {score} doğru! Kilit açılıyor…</p>}
+      {error && view && <div className="err mt">{error}</div>}
+
+      {failInfo && (
         <Modal>
-          <div className="em">🙈</div>
-          <h2>5 sorudan {result.score} doğru</h2>
-          <p>Kilidi açmak için en az 3 doğru lazım. Bir daha dene, sen yaparsın!</p>
-          {result.hintUnlocked && <div className="ok-banner small">🪄 İpucu açıldı: her soruda iki yanlış şık elenecek.</div>}
+          <div className="em">🎈</div>
+          <h2>5 sorudan {failInfo.score} doğru</h2>
+          <p>Kilidi açmak için en az {PASS} doğru lazım. Yeni sorularla bir daha dene, sen yaparsın!</p>
+          {failInfo.hintUnlocked && <div className="ok-banner small">🪄 İpucu açıldı: her soruda iki yanlış balon uçup gidecek.</div>}
           <button
             className="btn mt"
             onClick={() => {
-              setResult(null);
-              void load(token); // onToken sonrası prop zaten en güncel jeton
+              setFailInfo(null);
+              void load();
             }}
           >
-            Tekrar dene
+            Yeni sorularla dene
           </button>
         </Modal>
       )}

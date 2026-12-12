@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BABY_ITEMS, BabyIcon } from '../../components/Art';
+import { BABY_ITEMS, BabyIcon, Burst } from '../../components/Art';
 import { sfx } from '../../lib/sound';
 
 interface Props {
@@ -104,10 +104,15 @@ export function MemoryGame({ easy, onWin, onFail }: Props) {
               data-card={id}
             >
               <span className="mem-inner">
-                <span className="mem-face mem-back">?</span>
+                <span className="mem-face mem-back">
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="M10 1 Q11.8 8.2 19 10 Q11.8 11.8 10 19 Q8.2 11.8 1 10 Q8.2 8.2 10 1Z" fill="#FFFFFF" stroke="#E9B53A" strokeWidth="1" />
+                  </svg>
+                </span>
                 <span className="mem-face mem-front">
                   <BabyIcon id={id} />
                 </span>
+                {done.has(i) && <Burst colors={['#FFE27A', '#9FDCC4', '#FFFFFF']} count={8} distance={48} />}
               </span>
             </button>
           );

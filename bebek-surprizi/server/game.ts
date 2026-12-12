@@ -107,41 +107,44 @@ const DEFAULT_QUESTIONS: QuizSource[] = [
   { id: 'd-kirk', q: 'Doğumdan sonraki 40. günde yapılan geleneğin adı nedir?', options: ['Kırk çıkarma', 'Kına gecesi', 'Diş buğdayı', 'Asker uğurlama'], correct: 0 },
   { id: 'd-bugday', q: 'Bebeğin ilk dişi çıktığında yapılan geleneksel kutlama hangisidir?', options: ['Diş buğdayı', 'Lohusa şerbeti', 'Kırk hamamı', 'Söz kesme'], correct: 0 },
   { id: 'd-kilo', q: 'Bebekler doğum kilolarını genellikle ne zaman ikiye katlar?', options: ['5. ay civarı', '1. ay', '2 yaşında', '3. hafta'], correct: 0 },
+  { id: 'd-parmakizi', q: 'Bebeğin parmak izleri anne karnında ne zaman oluşur?', options: ['3–4. ay civarı', 'Doğumdan sonra', '9. ayın son günü', '1 yaşında'], correct: 0 },
+  { id: 'd-emzirme', q: 'İlk haftalarda bir bebek günde kaç kez beslenir?', options: ['8–12 kez', '2–3 kez', '4–5 kez', '25–30 kez'], correct: 0 },
+  { id: 'd-gozyasi', q: 'Bebekler ilk aylarda gözyaşı dökmeden ağlar. Gerçek gözyaşı ne zaman başlar?', options: ['1–3 ay arası', 'Doğduğu gün', '1 yaşında', '3 yaşında'], correct: 0 },
 ];
 
 export interface ServedQuestion {
   id: string;
   q: string;
   options: string[]; // misafire özel karışık sıra
-  correct: number; // karışık sıradaki doğru indeks (asla istemciye gitmez)
+  correct: number; // karışık sıradaki doğru indeks (cevaplanana kadar istemciye gitmez)
 }
 
-export function quizFor(guestId: string, custom: QuestionRow[]): ServedQuestion[] {
-  const rnd = seededRandom(`quiz:${guestId}`);
+/**
+ * Bir denemenin 5 sorusu. Önce ailenin kendi soruları (ilk 5), kalan yerler varsayılan havuzdan
+ * doldurulur. Cevaplar her soruda gösterildiği için her yeni denemede havuzdan FARKLI sorular gelir
+ * ve şıkların sırası değişir: ezberleyip geçmek mümkün olmasın.
+ */
+export function quizFor(guestId: string, custom: QuestionRow[], attempt = 0): ServedQuestion[] {
   const own: QuizSource[] = custom.slice(0, 5).map((c) => ({
     id: `c-${c.id}`,
     q: c.question,
     options: c.options,
     correct: c.correct_index,
   }));
-  const fill = shuffleWith(DEFAULT_QUESTIONS, rnd).slice(0, Math.max(0, 5 - own.length));
-  return [...own, ...fill].map((src) => {
-    const r = seededRandom(`opts:${guestId}:${src.id}`);
-    const idx = shuffleWith([0, 1, 2, 3], r);
-    return {
-      id: src.id,
-      q: src.q,
-      options: idx.map((i) => src.options[i]),
-      correct: idx.indexOf(src.correct),
-    };
+  const need = Math.max(0, 5 - own.length);
+  const pool = shuffleWith(DEFAULT_QUESTIONS, seededRandom(`quiz:${guestId}`));
+  const fill = Array.from({ length: need }, (_, i) => pool[(attempt * need + i) % pool.length]);
+  return shuffleWith([...own, ...fill], seededRandom(`order:${guestId}:${attempt}`)).map((src) => {
+    const idx = shuffleWith([0, 1, 2, 3], seededRandom(`opts:${guestId}:${attempt}:${src.id}`));
+    return { id: src.id, q: src.q, options: idx.map((i) => src.options[i]), correct: idx.indexOf(src.correct) };
   });
 }
 
 /** 50/50 ipucu: her soru için elenecek iki yanlış şık. */
-export function quizHint(guestId: string, questions: ServedQuestion[]): Record<string, number[]> {
+export function quizHint(guestId: string, questions: ServedQuestion[], attempt = 0): Record<string, number[]> {
   const out: Record<string, number[]> = {};
   for (const q of questions) {
-    const r = seededRandom(`hint:${guestId}:${q.id}`);
+    const r = seededRandom(`hint:${guestId}:${attempt}:${q.id}`);
     const wrong = shuffleWith([0, 1, 2, 3].filter((i) => i !== q.correct), r);
     out[q.id] = wrong.slice(0, 2).sort();
   }
@@ -149,3 +152,50 @@ export function quizHint(guestId: string, questions: ServedQuestion[]): Record<s
 }
 
 export const QUIZ_PASS = 3;
+
+/** Jetonda tutulan yarışma durumu. */
+export interface QuizTok {
+  qf: number; // başarısız deneme sayısı
+  qa?: number; // deneme numarası (soru setini belirler)
+  qm?: number; // cevaplanan soruların bit maskesi
+  qc?: number; // doğru cevaplananların bit maskesi
+}
+
+const bits = (n: number) => n.toString(2).replace(/0/g, '').length;
+
+export function quizView(guestId: string, custom: QuestionRow[], t: QuizTok) {
+  const attempt = t.qa ?? 0;
+  const qs = quizFor(guestId, custom, attempt);
+  return {
+    questions: qs.map(({ id, q, options }) => ({ id, q, options })),
+    // yalnızca CEVAPLANMIŞ soruların sonucu döner
+    results: qs.map((q, i) => (((t.qm ?? 0) >> i) & 1 ? { correct: !!(((t.qc ?? 0) >> i) & 1), correctIndex: q.correct } : null)),
+    hint: t.qf >= 3 ? quizHint(guestId, qs, attempt) : null,
+    fails: t.qf,
+    attempt,
+  };
+}
+
+export type QuizAnswerResult =
+  | { error: string }
+  | { correct: boolean; correctIndex: number; next: QuizTok; done: null | { passed: boolean; score: number } };
+
+export function quizAnswer(guestId: string, custom: QuestionRow[], t: QuizTok, index: unknown, choice: unknown): QuizAnswerResult {
+  const qs = quizFor(guestId, custom, t.qa ?? 0);
+  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= qs.length) return { error: 'bad_index' };
+  if (choice !== 0 && choice !== 1 && choice !== 2 && choice !== 3) return { error: 'bad_choice' };
+  const qm = t.qm ?? 0;
+  if ((qm >> index) & 1) return { error: 'Bu soruyu zaten cevapladın.' };
+  const q = qs[index];
+  const correct = choice === q.correct;
+  const next: QuizTok = { ...t, qm: qm | (1 << index), qc: (t.qc ?? 0) | (correct ? 1 << index : 0) };
+  if (bits(next.qm!) < qs.length) return { correct, correctIndex: q.correct, next, done: null };
+  const score = bits(next.qc!);
+  const passed = score >= QUIZ_PASS;
+  return {
+    correct,
+    correctIndex: q.correct,
+    next: passed ? next : { ...next, qf: t.qf + 1, qa: (t.qa ?? 0) + 1, qm: 0, qc: 0 },
+    done: { passed, score },
+  };
+}

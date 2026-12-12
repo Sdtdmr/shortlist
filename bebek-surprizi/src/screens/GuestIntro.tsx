@@ -20,7 +20,9 @@ export function GuestIntro({ eventName, demo, busy, error, onStart }: Props) {
     <div className="screen">
       <TopBar left={demo ? <span className="pill">👀 Önizleme</span> : undefined} />
       <div className="center" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        <Stork className="stork-fly" />
+        <div className="fly-in">
+          <Stork className="stork-fly" />
+        </div>
         <span className="kicker">🎁 Leylek Postası</span>
         <h1 className="hero-title">Bir sır var…</h1>
         <p>
@@ -28,7 +30,7 @@ export function GuestIntro({ eventName, demo, busy, error, onStart }: Props) {
           büyük sırrı saklı: <b>kız mı, erkek mi?</b>
         </p>
         <p className="muted small">Kutu 4 kilitle kapalı. Hepsini aç, sırrı ilk öğrenenlerden ol!</p>
-        <div className="box-wrap" style={{ width: 150 }}>
+        <div className="box-wrap drop-in" style={{ width: 170 }}>
           <MagicBox className="breathe" />
         </div>
       </div>
@@ -71,7 +73,7 @@ export function GuestIntro({ eventName, demo, busy, error, onStart }: Props) {
           </div>
         </div>
         {error && <div className="err">{error}</div>}
-        <button className="btn" disabled={!guess || busy} onClick={() => guess && onStart(name.trim(), guess)}>
+        <button className="btn cta" disabled={!guess || busy} onClick={() => guess && onStart(name.trim(), guess)}>
           {busy ? 'Kutu hazırlanıyor…' : 'Tahminimi kilitle, başla! 🔓'}
         </button>
       </div>

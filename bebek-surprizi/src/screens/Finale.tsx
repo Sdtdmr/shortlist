@@ -124,7 +124,12 @@ export function Finale({ token, demo, seen, onSeen, onDemoRestart, previewSetupL
         sfx.fanfare();
       }
       stopFx.current();
-      if (fxRef.current) stopFx.current = celebrate(fxRef.current, THEMES[key].colors, { duration: opts.quiet ? 4000 : 7500 });
+      if (fxRef.current)
+        stopFx.current = celebrate(fxRef.current, THEMES[key].colors, {
+          duration: opts.quiet ? 4000 : 7500,
+          hearts: key !== 'N',
+          fireworks: !opts.quiet,
+        });
     },
     [],
   );
@@ -305,21 +310,36 @@ export function Finale({ token, demo, seen, onSeen, onDemoRestart, previewSetupL
         <>
           {phase === 'shake' && <h2 className="mt">Tüm kilitler açıldı!<br />Kutu kıpır kıpır… 🫨</h2>}
           {phase === 'count' && (
-            <div className="countdown-num mt" key={count}>
-              {count}
+            <div className="count-ring">
+              <div className="countdown-num" key={count}>
+                {count}
+              </div>
             </div>
           )}
           {phase === 'pause' && <h2 className="mt" style={{ animation: 'fade 1s both' }}>Ve sır…</h2>}
           {phase === 'hold' && <h2 className="mt">Hazır mısın? 🤭</h2>}
           {isBoom && demoLabel && <p className="pill" style={{ marginTop: 8 }}>{demoLabel}</p>}
           {isBoom && (
-            <div className={`big-reveal${theme === 'N' ? ' neutral' : ''}`} key={theme + flashKey}>
-              {t.title}
+            <div className={`big-reveal letters${theme === 'N' ? ' neutral' : ''}`} key={theme + flashKey} aria-label={t.title}>
+              <Letters text={t.title} />
             </div>
           )}
 
-          <div className="box-wrap" ref={boxRef} style={{ marginTop: isBoom ? 44 : 18 }}>
-            <MagicBox light={4} open={isBoom} glow={t.glow} />
+          <div className="box-wrap" ref={boxRef} style={{ marginTop: isBoom ? 44 : 18, width: 'min(66vw, 250px)' }}>
+            <div
+              className="beams"
+              style={{
+                ['--beam' as string]: t.glow,
+                opacity: isBoom ? 0.9 : phase === 'hold' ? 0.25 + hold * 0.6 : phase === 'shake' ? 0 : 0.3,
+              }}
+            />
+            <MagicBox
+              light={phase === 'shake' ? 3 : 4}
+              openingLock={phase === 'shake' ? 4 : undefined}
+              open={isBoom}
+              glow={t.glow}
+              mood={phase === 'count' || phase === 'hold' || phase === 'pause' || isBoom ? 'excited' : undefined}
+            />
           </div>
 
           {phase === 'hold' && (
@@ -384,6 +404,27 @@ export function Finale({ token, demo, seen, onSeen, onDemoRestart, previewSetupL
         </div>
       )}
     </div>
+  );
+}
+
+/** Başlığı harf harf zıplatarak gösterir (kelimeler satır sonunda bölünmez). */
+function Letters({ text }: { text: string }) {
+  let n = 0;
+  return (
+    <>
+      {text.split(' ').map((word, w) => (
+        <span key={w}>
+          {w > 0 && ' '}
+          <span style={{ display: 'inline-block', whiteSpace: 'nowrap', animation: 'none' }}>
+            {Array.from(word).map((ch, i) => (
+              <span key={i} style={{ animationDelay: `${0.25 + n++ * 0.045}s` }}>
+                {ch}
+              </span>
+            ))}
+          </span>
+        </span>
+      ))}
+    </>
   );
 }
 

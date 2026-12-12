@@ -48,6 +48,8 @@ async function setupEvent(gender: 'K' | 'E') {
   return (r.body as { session: string }).session;
 }
 
+let quizIds: string[][] = [];
+
 /** "Kız" kurulumunda tam bir misafir akışı oyna, yapılan istekleri kaydet. */
 async function recordFlow(session: string) {
   const calls: Call[] = [];
@@ -68,11 +70,17 @@ async function recordFlow(session: string) {
   fakeNow += 13_000;
   token = (await doCall('game', { action: 'complete', token, lock: 2 })).token as string;
   await doCall('game', { action: 'quiz', token });
-  const qs = quizFor(gid, await store().listQuestions('main'));
-  const wrongAnswers = Object.fromEntries(qs.map((q) => [q.id, (q.correct + 1) % 4]));
-  token = (await doCall('game', { action: 'quiz-submit', token, answers: wrongAnswers })).token as string;
-  const answers = Object.fromEntries(qs.map((q) => [q.id, q.correct]));
-  token = (await doCall('game', { action: 'quiz-submit', token, answers })).token as string;
+  const custom = await store().listQuestions('main');
+  const qs0 = quizFor(gid, custom, 0);
+  for (let i = 0; i < 5; i++) {
+    token = (await doCall('game', { action: 'quiz-answer', token, index: i, choice: (qs0[i].correct + 1) % 4 })).token as string;
+  }
+  await doCall('game', { action: 'quiz', token }); // yeni deneme → yeni sorular
+  const qs1 = quizFor(gid, custom, 1);
+  for (let i = 0; i < 5; i++) {
+    token = (await doCall('game', { action: 'quiz-answer', token, index: i, choice: qs1[i].correct })).token as string;
+  }
+  quizIds = [qs0.map((q) => q.id), qs1.map((q) => q.id)];
   await doCall('game', { action: 'riddle', token });
   token = (await doCall('game', { action: 'code-submit', token, code: ['x', 'y', 'z'] })).token as string;
   const code = puzzleFor(gid).order.map((s) => s.id);
@@ -106,10 +114,14 @@ const rawE = JSON.parse(readFileSync(path.join(dir, '.data/dev-db.json'), 'utf8'
 const encE = rawE.events.main.gender_enc as string;
 const revealE = await call(handleReveal, { token: recK.token });
 
-ok(recK.out.length === 10, `${recK.out.length} adımlık misafir akışı kaydedildi (hatalı denemeler dahil)`);
+ok(recK.out.length === 19, `${recK.out.length} adımlık misafir akışı kaydedildi (hatalı denemeler dahil)`);
 ok(recK.out.every((r, i) => r === outE[i]), 'Açılıştan önceki TÜM yanıtlar Kız/Erkek kurulumunda bayt bayt aynı');
 ok(!recK.out.some((r) => r.includes('"gender"')), 'Açılıştan önceki hiçbir yanıtta "gender" alanı yok');
 ok(recK.out[1].includes('"genderSet":true') && !/"gender":/.test(recK.out[1]), 'Ebeveyn paneli yalnızca "ayarlandı" bilgisini veriyor');
+
+const overlap = quizIds[0].filter((id) => quizIds[1].includes(id)).length;
+ok(overlap === 0, 'Başarısız denemeden sonra tamamen farklı sorular geliyor');
+ok(recK.out.slice(5, 10).every((r) => r.includes('"correct":false') && r.includes('"correctIndex"')), 'Her cevaptan sonra anında doğru/yanlış ve doğru şık dönüyor');
 
 console.log('\n2) Veritabanında düz metin yok');
 ok(encK.length === encE.length, `Şifreli değer uzunlukları eşit (${encK.length} = ${encE.length})`);
@@ -136,6 +148,20 @@ t0 = ((await call(handleGame, { action: 'complete', token: t0, lock: 1 })).body 
 ok((await call(handleGame, { action: 'quiz', token: t0 })).status === 403, 'Kilit 2 olmadan yarışma → 403');
 const wrong = await call(handleGame, { action: 'code-submit', token: t0, code: ['ay', 'yildiz', 'gunes'] });
 ok(wrong.status === 403, 'Kilit 3 olmadan şifre denemesi → 403');
+
+{
+  fakeNow += 30_000;
+  let qt = ((await call(handleGame, { action: 'start', name: 'Çift', guess: 'K' })).body as { token: string }).token;
+  fakeNow += 7_000;
+  qt = ((await call(handleGame, { action: 'complete', token: qt, lock: 1 })).body as { token: string }).token;
+  fakeNow += 13_000;
+  qt = ((await call(handleGame, { action: 'complete', token: qt, lock: 2 })).body as { token: string }).token;
+  const r1 = await call(handleGame, { action: 'quiz-answer', token: qt, index: 0, choice: 0 });
+  const t2 = (r1.body as { token: string }).token;
+  ok((await call(handleGame, { action: 'quiz-answer', token: t2, index: 0, choice: 1 })).status === 400, 'Aynı soruya ikinci kez cevap verilemiyor');
+  const viewBefore = (await call(handleGame, { action: 'quiz', token: qt })).body as { results: unknown[] };
+  ok(viewBefore.results.every((x) => x === null), 'Cevaplanmamış soruların doğru şıkkı istemciye gönderilmiyor');
+}
 
 console.log('\n4) Zamanlanmış açılış');
 await call(handleParent, { action: 'update', session: b.session, revealMode: 'scheduled', revealAt: new Date(fakeNow + 3_600_000).toISOString() });

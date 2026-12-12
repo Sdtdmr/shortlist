@@ -59,6 +59,10 @@ export const sfx = {
     tone(523, 0.12, { type: 'triangle', at: 0.06 });
     tone(784, 0.18, { type: 'triangle', at: 0.14 });
   },
+  pop: () => {
+    tone(180, 0.08, { type: 'square', gain: 0.07, slide: 60 });
+    tone(1200, 0.05, { type: 'triangle', gain: 0.05, at: 0.01, slide: 400 });
+  },
   tick: () => tone(880, 0.05, { type: 'square', gain: 0.04 }),
   fanfare: () => {
     [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.22, { type: 'triangle', at: i * 0.11, gain: 0.12 }));

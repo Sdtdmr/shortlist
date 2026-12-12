@@ -16,8 +16,9 @@ Cinsiyeti yalnızca anne ve baba bilir. Uygulamayı kuran kişi bile göremez.
 | **Anne/Baba** (`/ebeveyn`) | Kurulum sihirbazı: ad → cinsiyet (onaylı) → açılış zamanı → kendi soruları (isteğe bağlı) → PIN. Sonra panel: misafirler, tahminler, oranlar, paylaşım, demo |
 | **Misafir** | İsim + tahmin → 4 kilit → (açılış saati gelmediyse geri sayım) → basılı tut → patlama → “Tahminin doğru çıktı! 🎯” ve herkesin tahminleri |
 
-**Kilitler:** 1) Hafıza kartları (6 çift, 60 sn) · 2) Leylek uçuşu (10 yıldız) · 3) Aile bilgi yarışması
-(5 sorudan en az 3 doğru) · 4) Şifreli kutu (kazanılan 3 sembolü bilmecedeki sırayla gir).
+**Kilitler:** 1) Hafıza kartları (6 çift, 60 sn) · 2) Leylek uçuşu (10 yıldız) · 3) Balon yarışması: doğru
+cevabı taşıyan balonu patlat, her soruda anında doğru/yanlış gösterilir (5 sorudan en az 3 doğru; olmazsa
+yeni sorularla tekrar) · 4) Şifreli kutu (kazanılan 3 sembolü bilmecedeki sırayla gir).
 Başarısızlıkta can kaybı yok. 3 başarısızlıktan sonra o kilitte kolaylık açılır: daha fazla süre ve kartlara
 kısa bakış, daha geniş bulut aralığı, 50/50 ya da ilk sembol ipucu.
 
@@ -27,7 +28,7 @@ kısa bakış, daha geniş bulut aralığı, 50/50 ya da ilk sembol ipucu.
 bebek-surprizi/
 ├── api/                    Vercel sunucu fonksiyonları (ince sarmalayıcılar)
 │   ├── state.ts            GET  herkese açık durum (kurulu mu, ad, açılış zamanı)
-│   ├── game.ts             POST start / complete / quiz / quiz-submit / riddle / code-submit
+│   ├── game.ts             POST start / complete / quiz / quiz-answer / riddle / code-submit
 │   ├── reveal.ts           POST cinsiyeti YALNIZCA burada, 4 kilit + saat şartıyla döndürür
 │   └── parent.ts           POST status / setup / login / dashboard / update / change-gender
 ├── server/                 Yalnızca sunucuda çalışan kod (tarayıcıya hiç gitmez)
@@ -38,9 +39,9 @@ bebek-surprizi/
 │   ├── http.ts             Vercel ve yerel sunucu için ortak HTTP adaptörü
 │   └── store.ts            Supabase (PostgREST) ya da yerelde JSON dosyası
 ├── src/                    React arayüzü (Preact/compat ile derlenir)
-│   ├── components/Art.tsx  SVG leylek, kutu, kilit, bebek eşyaları
+│   ├── components/Art.tsx  SVG leylek, asma kilitli kutu, manzara, balonlar, bebek eşyaları
 │   ├── screens/            Home, GuestIntro, GameFlow, PieceEarned, Finale
-│   ├── screens/games/      MemoryGame, FlightGame (canvas), QuizGame, CodeBox
+│   ├── screens/games/      MemoryGame, FlightGame (canvas), QuizGame (balonlar), CodeBox
 │   ├── screens/parent/     Kurulum sihirbazı, giriş, panel
 │   └── lib/                api, ses (Web Audio), konfeti, depolama
 ├── supabase/schema.sql     Tablolar + RLS
@@ -123,12 +124,17 @@ npm run dev          # http://localhost:5173  (Supabase yoksa .data/dev-db.json 
 
 `.env` dosyası oluşturursan yerelde de Supabase kullanılır.
 
+## Test linki (sunucusuz önizleme)
+
+`npm run build:demo` → `dist-demo/`. API tarayıcıda taklit edilir; kurulum/panel yoktur, açılış her zaman
+nötr önizlemedir. Gerçek derlemeye bu kod girmez.
+
 ## Testler
 
 ```bash
 npm run typecheck
-npm run test:security              # 23 API güvenlik kontrolü (tarayıcı gerekmez)
-npm run dev & npm run test:e2e      # 32 tarayıcı kontrolü, 5 senaryo (Playwright gerekir; .data'yı sıfırlar)
+npm run test:security              # 27 API güvenlik kontrolü (tarayıcı gerekmez)
+npm run dev & npm run test:e2e      # 33 tarayıcı kontrolü, 5 senaryo (Playwright gerekir; .data'yı sıfırlar)
 ```
 
 E2E senaryoları: (1) kurulumdan önce önizleme, (2) ebeveyn kurulumu, (3) misafirin oyunu bitirmesi,

@@ -41,9 +41,9 @@ const LOCK_INFO = [
     easy: 'Kolay mod: bulutların arası daha geniş, leylek daha sakin. 🪶',
   },
   {
-    title: 'Aile Bilgi Yarışması',
-    em: '🧠',
-    text: '5 soru, 4 şık. Kilidi açmak için en az 3 doğru cevap lazım.',
+    title: 'Balon Yarışması',
+    em: '🎈',
+    text: 'Her sorunun cevapları balonlarda uçuşuyor. Doğru balonu patlat! 5 sorudan en az 3 doğru lazım.',
     easy: '',
   },
   {
@@ -158,7 +158,7 @@ export function GameFlow({ demo, eventName, previewSetupLink }: Props) {
 
   // ─── parça kazanıldı ekranı ───
   if (phase === 'piece' && opened >= 1 && progress.pieces[opened - 1]) {
-    return <PieceEarned lock={opened} piece={progress.pieces[opened - 1]} onNext={() => setPhase('intro')} />;
+    return <PieceEarned lock={opened} piece={progress.pieces[opened - 1]} pieces={progress.pieces} onNext={() => setPhase('intro')} />;
   }
 
   const info = LOCK_INFO[step - 1];
@@ -217,9 +217,16 @@ export function GameFlow({ demo, eventName, previewSetupLink }: Props) {
           <h2>
             {info.em} {info.title}
           </h2>
-          <div className="box-wrap" style={{ width: 170 }}>
-            <MagicBox light={opened} className="breathe" />
+          <div className="box-wrap" style={{ width: 200 }}>
+            <MagicBox light={opened} highlightNext className="breathe" />
           </div>
+          {progress.pieces.length > 0 && (
+            <div className="inv-row" aria-label="Kazanılan şifre parçaları">
+              {[0, 1, 2].map((i) => (
+                <span key={i} className={`inv-slot${progress.pieces[i] ? ' got' : ''}`}>{progress.pieces[i]?.e ?? '?'}</span>
+              ))}
+            </div>
+          )}
           <p>{info.text}</p>
           {easy && info.easy && <div className="ok-banner small">{info.easy}</div>}
           {step === 1 && progress.pieces.length === 0 && (
@@ -228,7 +235,7 @@ export function GameFlow({ demo, eventName, previewSetupLink }: Props) {
             </p>
           )}
           <div className="grow" />
-          <button className="btn mt" onClick={() => setPhase('play')}>
+          <button className="btn cta mt" onClick={() => setPhase('play')}>
             Başla!
           </button>
         </div>

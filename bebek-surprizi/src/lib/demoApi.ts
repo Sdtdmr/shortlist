@@ -2,7 +2,7 @@
  * SADECE test linki (demo derlemesi) için: /api/* isteklerini tarayıcıda yanıtlar.
  * Gerçek cinsiyet yoktur; açılış her zaman nötr önizlemedir. Gerçek sitede bu dosya pakete girmez.
  */
-import { checkCode, pieceForLock, QUIZ_PASS, quizFor, quizHint, riddleFor } from '../../server/game';
+import { checkCode, pieceForLock, quizAnswer, quizView, riddleFor } from '../../server/game';
 
 interface Tok {
   g: string;
@@ -10,6 +10,9 @@ interface Tok {
   q: 'K' | 'E';
   l: number;
   qf: number;
+  qa?: number;
+  qm?: number;
+  qc?: number;
   cf: number;
 }
 
@@ -45,17 +48,19 @@ function handle(path: string, b: Record<string, unknown>): [number, unknown] {
       if (!before(t, lock)) return [403, { error: 'Önce önceki kilidi aç.' }];
       return [200, { token: enc({ ...t, l: t.l | bit(lock) }), piece: pieceForLock(t.g, lock) }];
     }
-    case 'quiz': {
-      const qs = quizFor(t.g, []);
-      return [200, { questions: qs.map(({ id, q, options }) => ({ id, q, options })), hint: t.qf >= 3 ? quizHint(t.g, qs) : null, fails: t.qf }];
-    }
-    case 'quiz-submit': {
-      const qs = quizFor(t.g, []);
-      const a = (b.answers ?? {}) as Record<string, number>;
-      const score = qs.reduce((n, q) => n + (a[q.id] === q.correct ? 1 : 0), 0);
-      if (score >= QUIZ_PASS) return [200, { ok: true, score, token: enc({ ...t, l: t.l | bit(3) }), piece: pieceForLock(t.g, 3) }];
-      const next = { ...t, qf: t.qf + 1 };
-      return [200, { ok: false, score, token: enc(next), hintUnlocked: next.qf >= 3 }];
+    case 'quiz':
+      return [200, quizView(t.g, [], t)];
+    case 'quiz-answer': {
+      const r = quizAnswer(t.g, [], t, b.index, b.choice);
+      if ('error' in r) return [400, { error: r.error }];
+      let next: Tok = { ...t, ...r.next };
+      if (r.done?.passed) next = { ...next, l: next.l | bit(3) };
+      return [200, {
+        correct: r.correct,
+        correctIndex: r.correctIndex,
+        token: enc(next),
+        done: r.done && { ...r.done, piece: r.done.passed ? pieceForLock(t.g, 3) : undefined, hintUnlocked: !r.done.passed && next.qf === 3 },
+      }];
     }
     case 'riddle':
       return [200, riddleFor(t.g, t.cf)];

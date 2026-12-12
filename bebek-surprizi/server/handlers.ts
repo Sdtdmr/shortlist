@@ -19,7 +19,7 @@ import {
   verifyToken,
   type Gender,
 } from './crypto.js';
-import { checkCode, pieceForLock, QUIZ_PASS, quizFor, quizHint, riddleFor } from './game.js';
+import { checkCode, pieceForLock, quizAnswer, quizView, riddleFor } from './game.js';
 import { store, type EventRow, type QuestionRow } from './store.js';
 
 export interface Ctx {
@@ -70,7 +70,10 @@ interface GuestToken {
   q: Gender; // misafirin tahmini
   l: number; // açılan kilitler (bit maskesi: 1,2,4,8)
   s: number; // son kilidin açıldığı an (ms) = şimdiki bölümün başlangıcı
-  qf: number; // yarışma hata sayısı
+  qf: number; // yarışma: başarısız deneme sayısı
+  qa?: number; // yarışma: deneme numarası
+  qm?: number; // yarışma: cevaplanan sorular (bit maskesi)
+  qc?: number; // yarışma: doğru cevaplananlar (bit maskesi)
   cf: number; // şifre hata sayısı
 }
 
@@ -130,28 +133,26 @@ export async function handleGame(ctx: Ctx): Promise<Result> {
     return ok({ token: issue(next), piece: pieceForLock(tok.g, lock) });
   }
 
-  if (action === 'quiz' || action === 'quiz-submit') {
+  if (action === 'quiz' || action === 'quiz-answer') {
     if (!hasLocksBefore(tok, 3)) return fail(403, 'Önce önceki kilitleri açmalısın.');
     const custom = await store().listQuestions(EVENT_ID);
-    const questions = quizFor(tok.g, custom);
+    if (action === 'quiz') return ok(quizView(tok.g, custom, tok));
 
-    if (action === 'quiz') {
-      return ok({
-        questions: questions.map(({ id, q, options }) => ({ id, q, options })),
-        hint: tok.qf >= 3 ? quizHint(tok.g, questions) : null,
-        fails: tok.qf,
-      });
+    if (tok.l & bit(3)) return fail(409, 'Bu kilit zaten açık.', { code: 'already_open' });
+    const r = quizAnswer(tok.g, custom, tok, b.index, b.choice);
+    if ('error' in r) return fail(400, r.error);
+    let next: GuestToken = { ...tok, ...r.next };
+    let piece;
+    if (r.done?.passed) {
+      next = { ...next, l: next.l | bit(3), s: Date.now() };
+      piece = pieceForLock(tok.g, 3);
     }
-
-    if (tok.l & bit(3)) return ok({ ok: true, score: 5, token: issue(tok), piece: pieceForLock(tok.g, 3) });
-    const answers = (b.answers ?? {}) as Record<string, unknown>;
-    const score = questions.reduce((n, q) => n + (answers[q.id] === q.correct ? 1 : 0), 0);
-    if (score >= QUIZ_PASS) {
-      const next = { ...tok, l: tok.l | bit(3), s: Date.now() };
-      return ok({ ok: true, score, token: issue(next), piece: pieceForLock(tok.g, 3) });
-    }
-    const next = { ...tok, qf: tok.qf + 1 };
-    return ok({ ok: false, score, token: issue(next), hintUnlocked: next.qf >= 3 });
+    return ok({
+      correct: r.correct,
+      correctIndex: r.correctIndex,
+      token: issue(next),
+      done: r.done && { ...r.done, piece, hintUnlocked: !r.done.passed && next.qf === 3 },
+    });
   }
 
   if (action === 'riddle' || action === 'code-submit') {

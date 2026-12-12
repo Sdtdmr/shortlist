@@ -30,3 +30,18 @@ export interface QuizQuestion {
   q: string;
   options: string[];
 }
+
+export interface QuizView {
+  questions: QuizQuestion[];
+  results: ({ correct: boolean; correctIndex: number } | null)[];
+  hint: Record<string, number[]> | null;
+  fails: number;
+  attempt: number;
+}
+
+export interface QuizAnswer {
+  correct: boolean;
+  correctIndex: number;
+  token: string;
+  done: null | { passed: boolean; score: number; piece?: Sym; hintUnlocked?: boolean };
+}

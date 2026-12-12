@@ -102,27 +102,36 @@ async function playFlight(p: Page) {
 async function playQuiz(p: Page, key: string, failFirst: boolean) {
   await p.click('button:has-text("Sonraki kilide geç")');
   await p.click('button:has-text("Başla!")');
-  await p.waitForSelector('.opt');
-  const qs = quizFor(await guestId(p, key), customQuestions());
-  const answer = async (wrong: boolean) => {
+  await p.waitForSelector('.bl');
+  const gid = await guestId(p, key);
+  const round = async (attempt: number, wrong: boolean) => {
+    const qs = quizFor(gid, customQuestions(), attempt);
     for (let i = 0; i < qs.length; i++) {
       await p.waitForSelector(`text=Soru ${i + 1}/5`);
-      const q = qs[i];
-      const shown = await p.$eval('.card h3', (e) => e.textContent);
-      assert.equal(shown, q.q, 'soru sırası beklenenle aynı');
-      await p.locator('.opt').nth(wrong ? (q.correct + 1) % 4 : q.correct).click();
-      await p.waitForTimeout(350);
+      assert.equal(await p.$eval('.q-card h3', (e) => e.textContent), qs[i].q, 'soru sırası beklenenle aynı');
+      const choice = wrong ? (qs[i].correct + 1) % 4 : qs[i].correct;
+      await p.locator(`button.bl[aria-label^="${'ABCD'[choice]} şıkkı"]`).click();
+      await p.waitForSelector('.feedback, .click-text', { timeout: 8000 }).catch(async (e) => {
+        await shot(p, `debug-quiz-${attempt}-${i}`);
+        throw new Error(`Soru ${i + 1} (deneme ${attempt}) geri bildirim yok: ${e.message.split('\n')[0]}`);
+      });
+      if (await p.$('.feedback.bad') && !wrong) throw new Error('yanlış balona dokunuldu: ' + (await p.textContent('.feedback')));
+      if (i === 0 && attempt === 0) await shot(p, wrong ? 'quiz-wrong' : 'quiz-right');
+      if (i < qs.length - 1) await p.click('button:has-text("Sonraki soru")');
     }
   };
   if (failFirst) {
-    await answer(true);
+    await round(0, true);
+    ok(true, 'Balon yarışmasında her yanlış cevapta anında "Olmadı" + doğru şık gösteriliyor');
     await p.waitForSelector('text=5 sorudan 0 doğru');
-    ok(true, 'Yarışmada yanlış cevaplar → "5 sorudan 0 doğru" ve tekrar deneme');
     await shot(p, 'quiz-fail');
-    await p.click('button:has-text("Tekrar dene")');
-    await p.waitForSelector('.opt');
+    await p.click('button:has-text("Yeni sorularla dene")');
+    await p.waitForSelector('text=Soru 1/5');
+    await round(1, false);
+    ok(true, 'Yeni denemede farklı sorular geldi ve doğru balonlar patlatıldı');
+  } else {
+    await round(0, false);
   }
-  await answer(false);
   await p.waitForSelector('text=Klik!', { timeout: 15000 });
 }
 

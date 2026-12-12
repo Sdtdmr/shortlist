@@ -6,13 +6,18 @@ import { reducedMotion } from './motion';
 
 interface Confetti {
   x: number; y: number; vx: number; vy: number;
-  r: number; vr: number; w: number; h: number; c: string; round: boolean;
+  r: number; vr: number; w: number; h: number; c: string; round: boolean; heart: boolean;
 }
+interface Spark { x: number; y: number; vx: number; vy: number; c: string; born: number }
 interface Balloon {
   x: number; y: number; vy: number; r: number; c: string; phase: number; sway: number;
 }
 
-export function celebrate(canvas: HTMLCanvasElement, colors: string[], opts: { duration?: number; balloons?: boolean } = {}) {
+export function celebrate(
+  canvas: HTMLCanvasElement,
+  colors: string[],
+  opts: { duration?: number; balloons?: boolean; hearts?: boolean; fireworks?: boolean } = {},
+) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return () => undefined;
   const reduced = reducedMotion();
@@ -39,6 +44,7 @@ export function celebrate(canvas: HTMLCanvasElement, colors: string[], opts: { d
       h: 8 + Math.random() * 8,
       c: pick(),
       round: Math.random() < 0.3,
+      heart: !!opts.hearts && Math.random() < 0.35,
     });
   }
   const balloons: Balloon[] = [];
@@ -56,6 +62,29 @@ export function celebrate(canvas: HTMLCanvasElement, colors: string[], opts: { d
       });
     }
   }
+
+  // havai fişekler: üst yarıda art arda patlamalar
+  const sparks: Spark[] = [];
+  const shots = opts.fireworks === false || reduced ? [] : [300, 900, 1500, 2200, 3000, 3900];
+  let shot = 0;
+  const firework = (now: number) => {
+    const cx = W * (0.15 + Math.random() * 0.7);
+    const cy = H * (0.12 + Math.random() * 0.3);
+    const c = pick();
+    const n = 30;
+    for (let i = 0; i < n; i++) {
+      const a = (Math.PI * 2 * i) / n;
+      const sp = 140 + Math.random() * 120;
+      sparks.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, c: i % 4 === 0 ? '#FFFFFF' : c, born: now });
+    }
+  };
+  const heartPath = (s: number) => {
+    ctx.beginPath();
+    ctx.moveTo(0, s * 0.35);
+    ctx.bezierCurveTo(-s, -s * 0.3, -s * 0.45, -s, 0, -s * 0.45);
+    ctx.bezierCurveTo(s * 0.45, -s, s, -s * 0.3, 0, s * 0.35);
+    ctx.fill();
+  };
 
   const duration = opts.duration ?? 7000;
   const start = performance.now();
@@ -80,7 +109,9 @@ export function celebrate(canvas: HTMLCanvasElement, colors: string[], opts: { d
       ctx.translate(p.x, p.y);
       ctx.rotate(p.r);
       ctx.fillStyle = p.c;
-      if (p.round) {
+      if (p.heart) {
+        heartPath(p.w * 1.1);
+      } else if (p.round) {
         ctx.beginPath();
         ctx.arc(0, 0, p.w / 2, 0, Math.PI * 2);
         ctx.fill();
@@ -88,6 +119,30 @@ export function celebrate(canvas: HTMLCanvasElement, colors: string[], opts: { d
         ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 1.3)) + 2);
       }
       ctx.restore();
+    }
+
+    while (shot < shots.length && t >= shots[shot]) {
+      firework(now);
+      shot++;
+    }
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const sp = sparks[i];
+      const age = (now - sp.born) / 1000;
+      if (age > 1.3) { sparks.splice(i, 1); continue; }
+      sp.vx *= 0.97;
+      sp.vy = sp.vy * 0.97 + 140 * dt;
+      const px = sp.x, py = sp.y;
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      ctx.globalAlpha = Math.max(0, 1 - age / 1.3);
+      ctx.strokeStyle = sp.c;
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(sp.x, sp.y);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
     }
 
     for (const b of balloons) {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Cloud, MagicBox, Stork } from '../components/Art';
+import { MagicBox, Stork } from '../components/Art';
 import { ErrorBox, Spinner, TopBar } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import type { EventState } from '../lib/types';
@@ -43,16 +43,16 @@ function PreviewWelcome({ onTry }: { onTry: () => void }) {
   return (
     <div className="screen center" style={{ position: 'relative' }}>
       <TopBar />
-      <Cloud className="cloud-deco" style={{ top: 70, left: -20 }} />
-      <Cloud className="cloud-deco" style={{ top: 210, right: -24, width: 70, animationDelay: '-4s' }} />
-      <Stork className="stork-fly" />
+      <div className="fly-in">
+        <Stork className="stork-fly" />
+      </div>
       <span className="kicker">💌 Sana özel</span>
       <h1 className="hero-title">Sana küçük bir sürpriz hazırladım!</h1>
       <p>
         Bebeğinizin cinsiyetini sevdiklerinize oyunla açıklamanız için bir <b>“Leylek Postası”</b> kurdum. Önce oyunu
         dene, beğenirsen cinsiyeti <b>sadece sen</b> ayarla.
       </p>
-      <div className="box-wrap" style={{ width: 140 }}>
+      <div className="box-wrap drop-in" style={{ width: 160 }}>
         <MagicBox className="breathe" light={1} />
       </div>
       <div className="card soft small" style={{ textAlign: 'left' }}>
@@ -61,7 +61,7 @@ function PreviewWelcome({ onTry }: { onTry: () => void }) {
       </div>
       <div className="grow" />
       <div className="stack mt" style={{ width: '100%' }}>
-        <button className="btn" onClick={onTry}>
+        <button className="btn cta" onClick={onTry}>
           🎮 Oyunu Dene
         </button>
         {DEMO_BUILD ? (

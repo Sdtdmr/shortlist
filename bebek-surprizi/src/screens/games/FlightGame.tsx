@@ -53,6 +53,9 @@ export function FlightGame({ easy, onWin, onFail }: Props) {
     let wing = 0; // kanat çırpma animasyonu
     let lastGapCenter = H * 0.5;
     const obstacles: Obstacle[] = [];
+    interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; kind: 'feather' | 'spark'; r: number; rot: number }
+    const particles: Particle[] = [];
+    let hillOffset = 0;
     const far = [0.1, 0.45, 0.8].map((f, i) => ({ x: W * f, y: H * (0.12 + i * 0.09), s: 0.6 + i * 0.15 }));
 
     const GRAV = (easy ? 720 : 860) * S;
@@ -74,6 +77,11 @@ export function FlightGame({ easy, onWin, onFail }: Props) {
       vy = FLAP;
       wing = 1;
       sfx.flap();
+      if (particles.length < 40) {
+        for (let k = 0; k < 2; k++) {
+          particles.push({ x: birdX() - 10 * S, y: y, vx: (-60 - Math.random() * 60) * S, vy: (20 + Math.random() * 40) * S, life: 0, max: 0.9, kind: 'feather', r: 5 * S, rot: Math.random() * 3 });
+        }
+      }
     };
 
     const spawn = () => {
@@ -230,6 +238,10 @@ export function FlightGame({ easy, onWin, onFail }: Props) {
           const sy = (o.gapTop + o.gapBot) / 2;
           if (o.star && Math.hypot(bx - sx, y - sy) < R + 18 * S) {
             o.star = false;
+            for (let k = 0; k < 10; k++) {
+              const a = (Math.PI * 2 * k) / 10;
+              particles.push({ x: sx, y: sy, vx: Math.cos(a) * 140 * S, vy: Math.sin(a) * 140 * S, life: 0, max: 0.5, kind: 'spark', r: 4 * S, rot: 0 });
+            }
             collected++;
             setStars(collected);
             sfx.star();
@@ -248,6 +260,29 @@ export function FlightGame({ easy, onWin, onFail }: Props) {
       sky.addColorStop(1, '#E7F6EE');
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, W, H);
+      // güneş
+      ctx.fillStyle = 'rgba(255,226,122,.35)';
+      ctx.beginPath();
+      ctx.arc(W - 50 * S, 70 * S, 52 * S, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFE27A';
+      ctx.beginPath();
+      ctx.arc(W - 50 * S, 70 * S, 32 * S, 0, Math.PI * 2);
+      ctx.fill();
+      // parallaks tepeler
+      if (isStarted && running) hillOffset += speed() * dt;
+      const hills = (factor: number, base: number, amp: number, period: number, color: string) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, H);
+        for (let hx = 0; hx <= W + 20; hx += 16) {
+          ctx.lineTo(hx, H - base - Math.sin((hx + hillOffset * factor) / period) * amp - Math.sin((hx + hillOffset * factor) / (period * 0.43)) * amp * 0.35);
+        }
+        ctx.lineTo(W, H);
+        ctx.fill();
+      };
+      hills(0.12, 120 * S, 26 * S, 120 * S, '#E3F4EA');
+      hills(0.3, 70 * S, 20 * S, 90 * S, '#D2EFE0');
       // uzak bulutlar
       ctx.fillStyle = 'rgba(255,255,255,.75)';
       for (const c of far) {
@@ -272,6 +307,36 @@ export function FlightGame({ easy, onWin, onFail }: Props) {
         ctx.beginPath();
         ctx.arc(gx, H - GROUND, 10 * S, Math.PI, 0);
         ctx.fill();
+      }
+      // tüyler ve parıltılar
+      for (let k = particles.length - 1; k >= 0; k--) {
+        const pt = particles[k];
+        pt.life += dt;
+        if (pt.life >= pt.max) { particles.splice(k, 1); continue; }
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.rot += dt * 5;
+        const a = 1 - pt.life / pt.max;
+        ctx.globalAlpha = a;
+        if (pt.kind === 'feather') {
+          ctx.save();
+          ctx.translate(pt.x, pt.y);
+          ctx.rotate(pt.rot);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.strokeStyle = '#D9CBB6';
+          ctx.lineWidth = 1.2 * S;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, pt.r * 1.6, pt.r * 0.6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#FFD24D';
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r * a + 1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
       }
       drawBird(birdX(), y);
 
@@ -305,7 +370,11 @@ export function FlightGame({ easy, onWin, onFail }: Props) {
     >
       <canvas ref={canvasRef} aria-label="Leylek uçuşu oyunu: zıplamak için dokun" />
       <div className="flight-hud">
-        <span className="pill">⭐ {stars}/{GOAL}</span>
+        <span className="pill flight-stars" aria-label={`${stars} / ${GOAL} yıldız`}>
+          {Array.from({ length: GOAL }, (_, i) => (
+            <span key={i} className={i < stars ? 'on' : ''}>⭐</span>
+          ))}
+        </span>
         {easy && <span className="pill">🪶 Kolay mod</span>}
       </div>
       {!started && (
