@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#FFF6E6" />
+    <title>Bir sır var... 🎁 Leylek Postası</title>
+    <meta name="description" content="Leylek sihirli bir kutu getirdi. 4 kilidi aç, bebeğin cinsiyetini ilk öğrenenlerden ol!" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <!-- WhatsApp / sosyal önizleme (nötr, ipucu yok) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="tr_TR" />
+    <meta property="og:site_name" content="Leylek Postası" />
+    <meta property="og:title" content="Bir sır var... 🎁 Bebeğin cinsiyetini öğrenmek için oyunu bitir!" />
+    <meta property="og:description" content="Leylek sihirli bir kutu getirdi. 4 kilidi aç, sırrı ilk öğrenenlerden ol!" />
+    <meta property="og:url" content="__SITE_URL__/" />
+    <meta property="og:image" content="__SITE_URL__/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Leylek ve kurdeleli sihirli kutu" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <style>
+      /* İlk boyama: JS gelmeden önce bile krem arka plan ve yükleniyor kutusu */
+      html,body{margin:0;background:#FFF6E6;color:#5B4636}
+      #boot{min-height:100vh;display:flex;align-items:center;justify-content:center;font:600 18px system-ui,sans-serif}
+      #boot span{display:inline-block;font-size:44px;animation:b 1.2s ease-in-out infinite}
+      @keyframes b{50%{transform:translateY(-8px) rotate(-4deg)}}
+    </style>
+  </head>
+  <body>
+    <div id="root"><div id="boot"><span>🎁</span></div></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
