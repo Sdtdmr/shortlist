@@ -21,7 +21,7 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; padding: 0; overflow-x: hidden; }
+html, body { margin: 0; padding: 0; }
 body {
   font-family: var(--font);
   font-weight: 600;
@@ -30,7 +30,6 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   -webkit-font-smoothing: antialiased;
-  overscroll-behavior-y: none;
   transition: background-color 0.8s;
 }
 button, input, textarea, select { font: inherit; color: inherit; }
@@ -45,6 +44,7 @@ a { color: var(--honey-deep); }
 .app {
   position: relative;
   z-index: 1;
+  overflow-x: clip; /* yatay taşmayı burada kes: html/body'de kesmek iframe içinde kaydırmayı kilitliyor */
   max-width: 480px;
   margin: 0 auto;
   padding: max(12px, env(safe-area-inset-top)) 18px max(28px, env(safe-area-inset-bottom));
@@ -303,7 +303,8 @@ textarea.input { min-height: 80px; resize: vertical; }
 .sky-spark.s0 { top: 12%; left: 14%; } .sky-spark.s1 { top: 33%; left: 84%; animation-delay: -1s; }
 .sky-spark.s2 { top: 52%; left: 7%; animation-delay: -2s; } .sky-spark.s3 { top: 70%; left: 90%; animation-delay: -.5s; }
 .sky-spark.s4 { top: 22%; left: 48%; animation-delay: -1.6s; }
-.scenery .village { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: min(22vh, 180px); }
+.scenery .hills { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: min(22vh, 170px); }
+.scenery .village { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: min(100%, 620px); height: min(22vh, 170px); }
 .smoke circle { animation: smoke 4s ease-out infinite; transform-box: fill-box; transform-origin: center; opacity: 0; }
 .smoke circle:nth-child(2) { animation-delay: 1.3s; } .smoke circle:nth-child(3) { animation-delay: 2.6s; }
 
@@ -423,3 +424,10 @@ textarea.input { min-height: 80px; resize: vertical; }
 @keyframes ringPulse { from { transform: scale(.7); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
 @keyframes flyIn { from { transform: translate(-110vw, 40px) rotate(-8deg); } to { transform: none; } }
 @keyframes dropIn { 0% { transform: translateY(-180px) rotate(-10deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+
+/* kısa ekranlar (telefon, Claude uygulaması içi): ana buton kaydırmadan görünsün */
+@media (max-height: 780px) {
+  .stork-fly { width: min(40vw, 150px); }
+  .hero-title { font-size: clamp(28px, 8vw, 36px); }
+  .box-wrap.drop-in { width: 120px !important; }
+}

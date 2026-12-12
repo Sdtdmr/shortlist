@@ -265,9 +265,11 @@ export function Scenery() {
           <path d="M10 0 Q11.5 8.5 20 10 Q11.5 11.5 10 20 Q8.5 11.5 0 10 Q8.5 8.5 10 0Z" fill="#FFFFFF" />
         </svg>
       ))}
-      <svg className="village" viewBox="0 0 480 150" preserveAspectRatio="xMidYMax slice">
+      <svg className="hills" viewBox="0 0 480 150" preserveAspectRatio="none">
         <path d="M0 90 Q80 40 170 78 T340 70 T480 64 V150 H0Z" fill="#D9F2E5" />
         <path d="M0 110 Q110 70 230 104 T480 96 V150 H0Z" fill="#BFE8D5" />
+      </svg>
+      <svg className="village" viewBox="0 0 480 150" preserveAspectRatio="xMidYMax meet">
         {/* ev 1 + baca dumanı + yuva */}
         <g stroke={INK} strokeWidth="2.4" strokeLinejoin="round">
           <rect x="62" y="80" width="38" height="28" rx="3" fill="#FFF6E6" />

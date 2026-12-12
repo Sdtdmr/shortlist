@@ -55,11 +55,6 @@ function PreviewWelcome({ onTry }: { onTry: () => void }) {
       <div className="box-wrap drop-in" style={{ width: 160 }}>
         <MagicBox className="breathe" light={1} />
       </div>
-      <div className="card soft small" style={{ textAlign: 'left' }}>
-        🔐 Seçtiğin cinsiyet şifrelenerek saklanır. Bu sayfayı hazırlayan kişi dahil kimse göremez; misafirler ancak oyunu
-        bitirince öğrenir.
-      </div>
-      <div className="grow" />
       <div className="stack mt" style={{ width: '100%' }}>
         <button className="btn cta" onClick={onTry}>
           🎮 Oyunu Dene
@@ -74,6 +69,10 @@ function PreviewWelcome({ onTry }: { onTry: () => void }) {
             🛠️ Kurulumu Yap
           </a>
         )}
+      </div>
+      <div className="card soft small mt" style={{ textAlign: 'left' }}>
+        🔐 Seçtiğin cinsiyet şifrelenerek saklanır. Bu sayfayı hazırlayan kişi dahil kimse göremez; misafirler ancak oyunu
+        bitirince öğrenir.
       </div>
     </div>
   );
